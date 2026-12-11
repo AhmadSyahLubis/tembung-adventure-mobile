@@ -1,0 +1,116 @@
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tembung_adventure_mobile/game/engine/animation_helpers.dart';
+import 'package:tembung_adventure_mobile/game/engine/data.dart';
+import 'package:tembung_adventure_mobile/game/engine/story.dart';
+
+void main() {
+  group('story and bundled offline assets', () {
+    test('builds complete story scenes across all stages, heroes, and beats', () {
+      for (int stage = 0; stage < stages.length; stage++) {
+        for (final hero in fighterOrder) {
+          for (final beat in StoryBeat.values) {
+            final scene = getStoryScene(stage, hero, beat);
+            expect(scene.title, isNotEmpty);
+            expect(scene.kicker, isNotEmpty);
+            expect(scene.lines, isNotEmpty);
+            expect(File(scene.stageImage).existsSync(), isTrue,
+                reason: 'Missing stage image ${scene.stageImage}');
+            for (final line in scene.lines) {
+              expect(line.text, isNotEmpty);
+              if (line.portrait != null) {
+                expect(File(line.portrait!).existsSync(), isTrue,
+                    reason: 'Missing story portrait ${line.portrait}');
+              }
+            }
+          }
+        }
+      }
+    });
+
+    test('verifies all visual and offline audio assets exist on disk', () {
+      expect(File('assets/fonts/barlow-condensed-black.ttf').existsSync(), isTrue);
+      expect(File('assets/game/home/simpang-beo-cover.png').existsSync(), isTrue);
+      expect(File('assets/game/audio/hei-tembung.mp3').existsSync(), isTrue);
+
+      for (int s = 0; s < stages.length; s++) {
+        expect(File('assets/game/audio/bgm/stage_$s.wav').existsSync(), isTrue);
+        final crew = stages[s].enemyCrew;
+        final paths = [
+          stages[s].image,
+          bosses[s].image,
+          bosses[s].image.replaceAll('.png', '-moves.png'),
+          bossDefeatArt(crew).atlas,
+          bossDefeatArt(crew).portrait,
+          'assets/game/enemies/skills/$crew.png',
+          'assets/game/enemies/guard/$crew.png',
+          'assets/game/effects/bosses/$crew.png',
+          'assets/game/enemies/melee/$crew-punch.webp',
+          'assets/game/enemies/melee/$crew-kick.webp',
+          'assets/game/enemies/melee/$crew-rear.webp',
+          'assets/game/enemies/crews/$crew/preman.png',
+          'assets/game/enemies/crews/$crew/bocil.png',
+          'assets/game/enemies/crews/$crew/preman-fall.png',
+          'assets/game/enemies/crews/$crew/portrait.png',
+        ];
+        for (final p in paths) {
+          expect(File(p).existsSync(), isTrue, reason: 'Missing $p');
+        }
+      }
+
+      for (final id in fighterOrder) {
+        final assetId = fighterAssetId(id);
+        final paths = [
+          fighters[id]!.portrait,
+          heroJumpAsset(id),
+          'assets/game/fighters/walk/$assetId.png',
+          'assets/game/fighters/skills/$assetId.png',
+          'assets/game/fighters/guard/$assetId.png',
+          'assets/game/fighters/melee/$assetId-punch.webp',
+          'assets/game/fighters/melee/$assetId-kick.webp',
+          'assets/game/fighters/melee/$assetId-rear.webp',
+          'assets/game/fighters/defeat/$assetId.webp',
+          'assets/game/effects/fighters/$assetId.png',
+        ];
+        for (final p in paths) {
+          expect(File(p).existsSync(), isTrue, reason: 'Missing $p');
+        }
+      }
+
+      final requiredSfx = [
+        'jump',
+        'land_hero',
+        'land_preman',
+        'land_boss',
+        'step',
+        'guard',
+        'hit',
+        'ko',
+        'flee',
+        'wave',
+        'charge_skill',
+        'charge_ultimate',
+        'punch_hero',
+        'punch_boss',
+        'kick_front_hero',
+        'kick_high_hero',
+        'kick_spin_hero',
+        'kick_front_boss',
+        'kick_high_boss',
+        'kick_spin_boss',
+        'attack_bocil',
+        'attack_preman_special',
+        'finisher_push',
+        'finisher_stagger',
+        'finisher_sweep',
+      ];
+      for (final name in requiredSfx) {
+        expect(
+          File('assets/game/audio/sfx/$name.wav').existsSync(),
+          isTrue,
+          reason: 'Missing sfx $name.wav',
+        );
+      }
+    });
+  });
+}

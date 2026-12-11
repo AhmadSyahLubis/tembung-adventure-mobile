@@ -1,0 +1,1369 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flame/components.dart';
+import 'package:flame/game.dart';
+import 'package:flame/sprite.dart';
+import 'package:flutter/material.dart';
+
+import '../engine/abilities.dart';
+import '../engine/ability_effects.dart';
+import '../engine/animation_helpers.dart';
+import '../engine/brawl.dart';
+import '../engine/data.dart';
+import '../engine/input_hub.dart';
+import '../engine/melee_combo.dart';
+import '../engine/melee_motion.dart';
+import '../engine/types.dart';
+
+const double _STRIKE_BLEND_TIME = 0.065;
+
+class _SpriteSource {
+  final ui.Image? fullImage;
+  final SpriteSheet? sheet;
+  final double cellWidth;
+  final double cellHeight;
+
+  const _SpriteSource.image(ui.Image image)
+      : fullImage = image,
+        sheet = null,
+        cellWidth = 0,
+        cellHeight = 0;
+
+  _SpriteSource.sheet(SpriteSheet spriteSheet)
+      : fullImage = null,
+        sheet = spriteSheet,
+        cellWidth = spriteSheet.srcSize.x,
+        cellHeight = spriteSheet.srcSize.y;
+
+  double width() => fullImage != null ? fullImage!.width.toDouble() : cellWidth;
+  double height() =>
+      fullImage != null ? fullImage!.height.toDouble() : cellHeight;
+
+  Sprite spriteAt(int frame) {
+    if (fullImage != null) {
+      return Sprite(fullImage!);
+    }
+    final s = sheet!;
+    final total = s.rows * s.columns;
+    final clamped = math.max(0, math.min(total - 1, frame));
+    return s.getSpriteById(clamped);
+  }
+}
+
+class _PoseSnapshot {
+  String textureKey;
+  int? frame;
+  double originX;
+  double originY;
+  double scaleX;
+  double scaleY;
+  bool flipX;
+  double rotation;
+
+  _PoseSnapshot({
+    required this.textureKey,
+    this.frame,
+    required this.originX,
+    required this.originY,
+    required this.scaleX,
+    required this.scaleY,
+    required this.flipX,
+    required this.rotation,
+  });
+
+  _PoseSnapshot copy() => _PoseSnapshot(
+        textureKey: textureKey,
+        frame: frame,
+        originX: originX,
+        originY: originY,
+        scaleX: scaleX,
+        scaleY: scaleY,
+        flipX: flipX,
+        rotation: rotation,
+      );
+}
+
+class _EnemyViewState {
+  _PoseSnapshot current;
+  _PoseSnapshot? previous;
+  double fade = 0;
+  int strikeNumber = 0;
+
+  _EnemyViewState(this.current);
+}
+
+abstract class _ArenaVfx {
+  double age = 0;
+  final double duration;
+
+  _ArenaVfx(this.duration);
+
+  bool get done => age >= duration;
+
+  void update(double dt) {
+    age += dt;
+  }
+
+  void render(Canvas canvas);
+}
+
+class _DustVfx extends _ArenaVfx {
+  final double x;
+  final bool isLand;
+
+  _DustVfx({required this.x, required this.isLand})
+      : super(isLand ? 0.28 : 0.17);
+
+  @override
+  void render(Canvas canvas) {
+    final t = (age / duration).clamp(0.0, 1.0);
+    final baseAlpha = isLand ? 0.65 : 0.34;
+    final alpha = baseAlpha * (1.0 - t);
+    final sx = 1.0 + 0.7 * t;
+    final sy = 1.0 - 0.7 * t;
+    final w = (isLand ? 70.0 : 34.0) * sx;
+    final h = 10.0 * sy;
+    final paint = Paint()
+      ..color = const Color(0xFFE2D6BC).withValues(alpha: alpha);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(x, 455), width: w, height: h),
+      paint,
+    );
+  }
+}
+
+class _FloatingLabelVfx extends _ArenaVfx {
+  final String text;
+  final double startX;
+  final double startY;
+  final double delay;
+  final double liftY;
+  final double fontSize;
+  final Color color;
+  final Color strokeColor;
+
+  _FloatingLabelVfx({
+    required this.text,
+    required this.startX,
+    required this.startY,
+    required double duration,
+    this.delay = 0,
+    required this.liftY,
+    required this.fontSize,
+    required this.color,
+    required this.strokeColor,
+  }) : super(duration);
+
+  @override
+  void render(Canvas canvas) {
+    final activeTime = math.max(0.0, age - delay);
+    final activeDuration = math.max(0.001, duration - delay);
+    final t = (activeTime / activeDuration).clamp(0.0, 1.0);
+    final y = startY + liftY * t;
+    final alpha = 1.0 - t;
+    _drawOutlinedText(
+      canvas,
+      text: text,
+      x: startX,
+      y: y,
+      fontSize: fontSize,
+      color: color.withValues(alpha: alpha),
+      strokeColor: strokeColor.withValues(alpha: alpha),
+      strokeWidth: 4.5,
+    );
+  }
+}
+
+class _AbilitySpriteVfx extends _ArenaVfx {
+  final _SpriteSource source;
+  final AbilityEffectVisual visual;
+
+  _AbilitySpriteVfx({required this.source, required this.visual})
+      : super(visual.durationSeconds);
+
+  @override
+  void render(Canvas canvas) {
+    final t = (age / duration).clamp(0.0, 1.0);
+    final alpha = 1.0 - (t * t); // Quad.In fade
+    final frame = t >= 0.43 ? visual.fadeFrame : visual.releaseFrame;
+    final sprite = source.spriteAt(frame);
+    final sx = visual.width / source.width();
+    final sy = visual.height / source.height();
+    final originY = EFFECT_BASELINE / EFFECT_CELL_SIZE;
+
+    canvas.save();
+    canvas.translate(visual.x, visual.y);
+    canvas.scale(visual.flipX ? -sx : sx, sy);
+    canvas.translate(-0.5 * source.width(), -originY * source.height());
+    sprite.render(
+      canvas,
+      overridePaint: Paint()
+        ..color = Color.fromRGBO(255, 255, 255, alpha)
+        ..filterQuality = FilterQuality.low,
+    );
+    canvas.restore();
+  }
+}
+
+enum _GeomEffectKind {
+  finisher,
+  shield,
+  burst,
+  stageSpecial,
+  kickArc,
+  defaultOval,
+}
+
+class _GeomVfx extends _ArenaVfx {
+  final _GeomEffectKind kind;
+  final double x;
+  final double y;
+  final Color color;
+  final double targetScale;
+  final MeleeCombo? finisher;
+  final BrawlEventType eventType;
+  final int stageIndex;
+  final int direction;
+
+  _GeomVfx({
+    required this.kind,
+    required this.x,
+    required this.y,
+    required this.color,
+    required this.targetScale,
+    required double duration,
+    this.finisher,
+    required this.eventType,
+    required this.stageIndex,
+    required this.direction,
+  }) : super(duration);
+
+  @override
+  void render(Canvas canvas) {
+    final t = (age / duration).clamp(0.0, 1.0);
+    final alpha = 1.0 - t;
+    final scale = 1.0 + (targetScale - 1.0) * t;
+
+    canvas.save();
+    canvas.translate(x, y);
+    canvas.scale(scale, scale);
+
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..color = color.withValues(alpha: 0.9 * alpha);
+
+    switch (kind) {
+      case _GeomEffectKind.finisher:
+        final reach = finisher == MeleeCombo.sweep ? 78.0 : 56.0;
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: reach * 2, height: 28),
+          paint,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(
+              center: Offset.zero, width: reach * 1.48, height: 17),
+          paint,
+        );
+      case _GeomEffectKind.shield:
+        paint.color = color.withValues(alpha: 0.8 * alpha);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: 100, height: 125),
+          paint,
+        );
+      case _GeomEffectKind.burst:
+        final radius = eventType == BrawlEventType.ko ? 37.0 : 23.0;
+        canvas.drawCircle(Offset.zero, radius, paint);
+        for (int i = 0; i < 8; i++) {
+          final a = i * math.pi / 4;
+          canvas.drawLine(
+            Offset(math.cos(a) * 8, math.sin(a) * 8),
+            Offset(math.cos(a) * 42, math.sin(a) * 42),
+            paint,
+          );
+        }
+      case _GeomEffectKind.stageSpecial:
+        paint.color = color.withValues(alpha: 0.85 * alpha);
+        if (stageIndex == 0) {
+          canvas.drawOval(
+              Rect.fromCenter(center: Offset.zero, width: 150, height: 50),
+              paint);
+          canvas.drawOval(
+              Rect.fromCenter(center: Offset.zero, width: 95, height: 32),
+              paint);
+        } else if (stageIndex == 1) {
+          canvas.drawOval(
+              Rect.fromCenter(
+                  center: const Offset(0, 16), width: 170, height: 38),
+              paint);
+          canvas.drawOval(
+              Rect.fromCenter(
+                  center: const Offset(0, 5), width: 120, height: 26),
+              paint);
+        } else if (stageIndex == 2) {
+          canvas.drawLine(
+              const Offset(-70, -40), const Offset(-15, 4), paint);
+          canvas.drawLine(
+              const Offset(-15, 4), const Offset(-35, 35), paint);
+          canvas.drawLine(
+              const Offset(-35, 35), const Offset(75, -6), paint);
+        } else if (stageIndex == 3) {
+          canvas.drawRect(const Rect.fromLTWH(-64, 6, 128, 34), paint);
+          canvas.drawLine(const Offset(-80, 40), const Offset(80, 40), paint);
+        } else if (stageIndex == 4) {
+          canvas.drawCircle(Offset.zero, 70, paint);
+          canvas.drawCircle(Offset.zero, 42, paint);
+          canvas.drawCircle(Offset.zero, 18, paint);
+        }
+      case _GeomEffectKind.kickArc:
+        paint
+          ..strokeWidth = 4
+          ..color = const Color(0xFFFFF4DF).withValues(alpha: 0.72 * alpha);
+        final startAngle = math.pi * (direction == 1 ? 1.26 : 1.1);
+        final endAngle = math.pi * (direction == 1 ? 1.9 : 1.74);
+        canvas.drawArc(
+          Rect.fromCircle(
+              center: Offset(-26.0 * direction, 20), radius: 36),
+          startAngle,
+          endAngle - startAngle,
+          false,
+          paint,
+        );
+      case _GeomEffectKind.defaultOval:
+        paint
+          ..strokeWidth = 4
+          ..color = Colors.white.withValues(alpha: 0.8 * alpha);
+        canvas.drawOval(
+            Rect.fromCenter(center: Offset.zero, width: 58, height: 25),
+            paint);
+    }
+
+    canvas.restore();
+  }
+}
+
+void _drawOutlinedText(
+  Canvas canvas, {
+  required String text,
+  required double x,
+  required double y,
+  required double fontSize,
+  required Color color,
+  required Color strokeColor,
+  double strokeWidth = 5,
+}) {
+  if (text.isEmpty) return;
+  final strokePainter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: TextStyle(
+        fontSize: fontSize,
+        fontWeight: FontWeight.w900,
+        letterSpacing: 0.4,
+        foreground: Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth
+          ..color = strokeColor,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
+  final fillPainter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: TextStyle(
+        fontSize: fontSize,
+        fontWeight: FontWeight.w900,
+        letterSpacing: 0.4,
+        color: color,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
+  final offset = Offset(x - fillPainter.width / 2, y - fillPainter.height / 2);
+  strokePainter.paint(canvas, offset);
+  fillPainter.paint(canvas, offset);
+}
+
+class TembungArenaGame extends FlameGame {
+  final FighterId player;
+  final int stageIndex;
+  final Difficulty difficulty;
+  final InputHub inputHub;
+  final bool Function() isPaused;
+  final int Function() getContinueToken;
+  final void Function(BrawlState state) onSnapshot;
+  final void Function(BrawlEvent event, FighterId fighter) onEvent;
+  final void Function(bool won) onFinish;
+  final VoidCallback? onReady;
+
+  late BrawlState _brawl;
+  final Map<String, _SpriteSource> _sources = {};
+  final Map<int, _EnemyViewState> _enemyViews = {};
+  final List<_ArenaVfx> _vfxList = [];
+
+  _PoseSnapshot? _heroCurrent;
+  _PoseSnapshot? _heroPrevious;
+  double _heroFade = 0;
+  double _heroFadeDuration = 0.1;
+  int _heroStrikeNumber = 0;
+  double _heroCrouch = 0;
+  double _heroGuard = 0;
+
+  String _bannerText = 'GELOMBANG 1 / 4';
+  double _bannerAge = 0;
+  double _bannerDuration = 1.26;
+  bool _bannerPop = false;
+
+  double _time = 0;
+  double _accumulator = 0;
+  int _frame = 0;
+  bool _finished = false;
+  double _finishDelay = 0;
+  bool _finishDispatched = false;
+  int _seenContinueToken = 0;
+  bool _loaded = false;
+
+  TembungArenaGame({
+    required this.player,
+    required this.stageIndex,
+    required this.difficulty,
+    required this.inputHub,
+    required this.isPaused,
+    required this.getContinueToken,
+    required this.onSnapshot,
+    required this.onEvent,
+    required this.onFinish,
+    this.onReady,
+  }) {
+    images.prefix = '';
+    _brawl = createBrawl(player, stageIndex, difficulty);
+    _seenContinueToken = getContinueToken();
+  }
+
+  @override
+  Color backgroundColor() => const Color(0xFF1D202A);
+
+  @override
+  Future<void> onLoad() async {
+    await super.onLoad();
+    final stage = stages[stageIndex];
+    final crew = stage.enemyCrew;
+    final assetId = fighterAssetId(player);
+
+    Future<void> loadImage(String key, String path) async {
+      final img = await images.load(path);
+      _sources[key] = _SpriteSource.image(img);
+    }
+
+    Future<void> loadSheet(
+      String key,
+      String path,
+      double cellW,
+      double cellH,
+    ) async {
+      final img = await images.load(path);
+      _sources[key] = _SpriteSource.sheet(
+        SpriteSheet(image: img, srcSize: Vector2(cellW, cellH)),
+      );
+    }
+
+    await Future.wait([
+      loadImage('stage', stage.image),
+      loadImage('boss', bosses[stageIndex].image),
+      loadSheet('boss-fall', bossDefeatArt(crew).atlas,
+          ENEMY_FALL_CELL_SIZE, ENEMY_FALL_CELL_SIZE),
+      loadSheet('preman-fall', 'assets/game/enemies/crews/$crew/preman-fall.png',
+          ENEMY_FALL_CELL_SIZE, ENEMY_FALL_CELL_SIZE),
+      loadSheet('boss-skills', 'assets/game/enemies/skills/$crew.png',
+          WALK_FRAME_SIZE, WALK_FRAME_SIZE),
+      loadSheet('boss-guard', 'assets/game/enemies/guard/$crew.png',
+          GUARD_CELL_SIZE, GUARD_CELL_SIZE),
+      loadSheet('boss-effects', 'assets/game/effects/bosses/$crew.png',
+          EFFECT_CELL_SIZE, EFFECT_CELL_SIZE),
+      loadSheet('preman-moves', 'assets/game/enemies/crews/$crew/preman.png',
+          512, 512),
+      loadSheet(
+          'bocil-moves', 'assets/game/enemies/crews/$crew/bocil.png', 512, 512),
+      loadSheet('boss-moves',
+          bosses[stageIndex].image.replaceAll('.png', '-moves.png'), 627, 627),
+      loadSheet('hero-effects', 'assets/game/effects/fighters/$assetId.png',
+          EFFECT_CELL_SIZE, EFFECT_CELL_SIZE),
+      loadImage('${player.name}-idle', fighters[player]!.portrait),
+      loadSheet('${player.name}-skills',
+          'assets/game/fighters/skills/$assetId.png', WALK_FRAME_SIZE, WALK_FRAME_SIZE),
+      loadSheet('${player.name}-guard',
+          'assets/game/fighters/guard/$assetId.png', GUARD_CELL_SIZE, GUARD_CELL_SIZE),
+      loadSheet('${player.name}-walk',
+          'assets/game/fighters/walk/$assetId.png', WALK_FRAME_SIZE, WALK_FRAME_SIZE),
+      loadSheet('${player.name}-punch-cycle',
+          'assets/game/fighters/melee/$assetId-punch.webp',
+          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
+      loadSheet('${player.name}-kick-cycle',
+          'assets/game/fighters/melee/$assetId-kick.webp',
+          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
+      loadSheet('${player.name}-rear-cycle',
+          'assets/game/fighters/melee/$assetId-rear.webp',
+          MELEE_REAR_CELL_WIDTH, MELEE_CELL_SIZE),
+      loadSheet('boss-punch-cycle',
+          'assets/game/enemies/melee/$crew-punch.webp',
+          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
+      loadSheet('boss-kick-cycle',
+          'assets/game/enemies/melee/$crew-kick.webp',
+          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
+      loadSheet('boss-rear-cycle',
+          'assets/game/enemies/melee/$crew-rear.webp',
+          MELEE_REAR_CELL_WIDTH, MELEE_CELL_SIZE),
+      loadImage('${player.name}-jump', heroJumpAsset(player)),
+      loadSheet('hero-fall', 'assets/game/fighters/defeat/$assetId.webp',
+          HERO_FALL_CELL_WIDTH, HERO_FALL_CELL_HEIGHT),
+    ]);
+
+    _loaded = true;
+    onSnapshot(_brawl.clone());
+    onReady?.call();
+  }
+
+  void _spawnEffect(BrawlEvent event) {
+    if (event.type == BrawlEventType.wave) {
+      _bannerText = _brawl.wave == 4
+          ? '${bosses[stageIndex].name.toUpperCase()} MUNCUL'
+          : 'GELOMBANG ${_brawl.wave} / 4';
+      _bannerAge = 0;
+      _bannerDuration = 1.4;
+      _bannerPop = true;
+      return;
+    }
+    if (event.type == BrawlEventType.flee) {
+      _vfxList.add(_FloatingLabelVfx(
+        text: 'KABUR!',
+        startX: event.x,
+        startY: 305,
+        duration: 0.65,
+        liftY: -45,
+        fontSize: 18,
+        color: const Color(0xFFFFE8A8),
+        strokeColor: const Color(0xFF21232B),
+      ));
+      return;
+    }
+    if (event.type == BrawlEventType.land ||
+        event.type == BrawlEventType.step) {
+      _vfxList.add(_DustVfx(
+        x: event.x,
+        isLand: event.type == BrawlEventType.land,
+      ));
+      return;
+    }
+    if (event.type != BrawlEventType.attack &&
+        event.type != BrawlEventType.hit &&
+        event.type != BrawlEventType.guard &&
+        event.type != BrawlEventType.ko &&
+        event.type != BrawlEventType.shield &&
+        event.type != BrawlEventType.dash) {
+      return;
+    }
+
+    final ability = event.move?.asAbilityId;
+    if (event.type == BrawlEventType.attack && ability != null) {
+      final key =
+          event.source == EventSource.hero ? 'hero-effects' : 'boss-effects';
+      final src = _sources[key];
+      if (src != null) {
+        final visual = abilityEffect(
+          player,
+          stageIndex,
+          source: event.source,
+          move: ability,
+          x: event.x,
+          radius: event.radius,
+          facing: event.facing,
+        );
+        _vfxList.add(_AbilitySpriteVfx(source: src, visual: visual));
+        return;
+      }
+    }
+
+    final colorHex = event.source == EventSource.hero
+        ? fighters[player]!.accentRgb
+        : (event.kind == EnemyKind.boss ||
+                event.attackKind == EnemyAttackKind.special)
+            ? bosses[stageIndex].color
+            : 0xFFF3D6A1;
+    final color = Color(colorHex);
+    final strikeX = event.kickStyle != null && event.facing != null
+        ? event.x + event.facing! * 74
+        : event.x;
+    final effectY = event.type == BrawlEventType.shield
+        ? 390.0
+        : (event.kickStyle == KickStyle.high ||
+                event.kickStyle == KickStyle.spin)
+            ? 312.0
+            : 365.0;
+
+    final double dur = ability == AbilityId.ultimate
+        ? 0.62
+        : ability != null
+            ? 0.38
+            : 0.22;
+    final double targetScale = ability != null ? 1.14 : 1.45;
+
+    if (event.finisher != null) {
+      _vfxList.add(_GeomVfx(
+        kind: _GeomEffectKind.finisher,
+        x: strikeX,
+        y: effectY,
+        color: color,
+        targetScale: targetScale,
+        duration: dur,
+        finisher: event.finisher,
+        eventType: event.type,
+        stageIndex: stageIndex,
+        direction: event.facing ?? 1,
+      ));
+      if (event.source == EventSource.hero) {
+        _vfxList.add(_FloatingLabelVfx(
+          text: meleeCombos[event.finisher!]!.name,
+          startX: event.x.clamp(135.0, 825.0),
+          startY: effectY - 69,
+          duration: 0.55,
+          delay: 0.21,
+          liftY: -22,
+          fontSize: 20,
+          color: const Color(0xFFFFF2CA),
+          strokeColor: const Color(0xFF21232B),
+        ));
+      }
+    } else if (event.type == BrawlEventType.shield) {
+      _vfxList.add(_GeomVfx(
+        kind: _GeomEffectKind.shield,
+        x: strikeX,
+        y: effectY,
+        color: color,
+        targetScale: targetScale,
+        duration: dur,
+        eventType: event.type,
+        stageIndex: stageIndex,
+        direction: event.facing ?? 1,
+      ));
+    } else if (event.type == BrawlEventType.hit ||
+        event.type == BrawlEventType.ko ||
+        event.type == BrawlEventType.guard) {
+      _vfxList.add(_GeomVfx(
+        kind: _GeomEffectKind.burst,
+        x: strikeX,
+        y: effectY,
+        color: color,
+        targetScale: targetScale,
+        duration: dur,
+        eventType: event.type,
+        stageIndex: stageIndex,
+        direction: event.facing ?? 1,
+      ));
+    } else if (event.source == EventSource.enemy &&
+        event.attackKind == EnemyAttackKind.special) {
+      _vfxList.add(_GeomVfx(
+        kind: _GeomEffectKind.stageSpecial,
+        x: strikeX,
+        y: effectY,
+        color: color,
+        targetScale: targetScale,
+        duration: dur,
+        eventType: event.type,
+        stageIndex: stageIndex,
+        direction: event.facing ?? 1,
+      ));
+    } else if (event.kickStyle == KickStyle.spin ||
+        event.kickStyle == KickStyle.high) {
+      _vfxList.add(_GeomVfx(
+        kind: _GeomEffectKind.kickArc,
+        x: strikeX,
+        y: effectY,
+        color: color,
+        targetScale: targetScale,
+        duration: dur,
+        eventType: event.type,
+        stageIndex: stageIndex,
+        direction: event.facing ?? 1,
+      ));
+    } else {
+      _vfxList.add(_GeomVfx(
+        kind: _GeomEffectKind.defaultOval,
+        x: strikeX,
+        y: effectY,
+        color: color,
+        targetScale: targetScale,
+        duration: dur,
+        eventType: event.type,
+        stageIndex: stageIndex,
+        direction: event.facing ?? 1,
+      ));
+    }
+  }
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    if (!_loaded) return;
+    final clampedDt = math.min(dt, 0.08);
+    _time += clampedDt;
+    _bannerAge += clampedDt;
+
+    for (final vfx in _vfxList) {
+      vfx.update(clampedDt);
+    }
+    _vfxList.removeWhere((vfx) => vfx.done);
+
+    if (_finished && !_finishDispatched) {
+      _finishDelay += clampedDt;
+      if (_finishDelay >= 0.55) {
+        _finishDispatched = true;
+        onFinish(_brawl.phase == BrawlPhase.victory);
+      }
+    }
+
+    if (isPaused()) {
+      clearMeleeInput(_brawl.hero);
+      return;
+    }
+
+    final continueToken = getContinueToken();
+    if (continueToken != _seenContinueToken) {
+      _seenContinueToken = continueToken;
+      if (_brawl.phase == BrawlPhase.dialogue) {
+        advanceBrawl(_brawl);
+        for (final event in _brawl.events) {
+          onEvent(event, player);
+          _spawnEffect(event);
+        }
+        onSnapshot(_brawl.clone());
+      }
+    }
+
+    _accumulator += clampedDt;
+    int steps = 0;
+    while (_accumulator >= 1 / 60 && steps < 5 && !_finished) {
+      final controls = inputHub.read();
+      stepBrawl(_brawl, 1 / 60, controls);
+      for (final event in _brawl.events) {
+        onEvent(event, player);
+        _spawnEffect(event);
+      }
+      _frame++;
+      if (_frame % 6 == 0 ||
+          _brawl.events.isNotEmpty ||
+          controls.melee.isNotEmpty) {
+        onSnapshot(_brawl.clone());
+      }
+      if (_brawl.phase == BrawlPhase.victory ||
+          _brawl.phase == BrawlPhase.defeat) {
+        _finished = true;
+        onSnapshot(_brawl.clone());
+      }
+      _accumulator -= 1 / 60;
+      steps++;
+    }
+
+    _syncHeroVisual(clampedDt);
+    _syncEnemiesVisual(clampedDt);
+  }
+
+  void _syncHeroVisual(double dt) {
+    final hero = _brawl.hero;
+    final height = hero.id == FighterId.bima ? 183.0 : 172.0;
+
+    if (hero.hp <= 0) {
+      final fall = heroFallPose(hero.downTime, hero.x, hero.facing);
+      _heroPrevious = null;
+      _heroFade = 0;
+      _heroCurrent = _PoseSnapshot(
+        textureKey: 'hero-fall',
+        frame: fall.frame,
+        originX: 0.5,
+        originY: HERO_FALL_BASELINE / HERO_FALL_CELL_HEIGHT,
+        scaleX: height / HERO_FALL_ART_HEIGHT,
+        scaleY: height / HERO_FALL_ART_HEIGHT,
+        flipX: hero.facing == -1,
+        rotation: 0,
+      );
+      return;
+    }
+
+    final pose = poseForMotion(hero.action, hero.y, hero.id);
+    final walking = pose == SpritePose.walk;
+    final melee = hero.action.asMeleeMove;
+    final guardStep = dt / GUARD_TRANSITION;
+    _heroGuard = (_heroGuard + (hero.guarding ? guardStep : -guardStep))
+        .clamp(0.0, 1.0);
+    final guarding =
+        (hero.action == Move.guard || hero.action == Move.idle) &&
+            _heroGuard > 0;
+    final cast =
+        hero.cast != null && hero.action == hero.cast!.move.asMove
+            ? hero.cast
+            : null;
+    final side = melee != null ? hero.meleeSides[melee] : MeleeSide.lead;
+
+    final String textureKey;
+    if (cast != null) {
+      textureKey = '${hero.id.name}-skills';
+    } else if (guarding) {
+      textureKey = '${hero.id.name}-guard';
+    } else if (melee != null) {
+      textureKey =
+          '${hero.id.name}-${side == MeleeSide.rear ? 'rear' : melee.name}-cycle';
+    } else {
+      textureKey = '${hero.id.name}-${pose.name}';
+    }
+
+    final int? frame = cast != null
+        ? abilityFrame(cast, hero.actionTime)
+        : guarding
+            ? guardFrame(_heroGuard)
+            : melee != null
+                ? meleeAtlasFrame(
+                    melee,
+                    side,
+                    heroMelee(hero.id, melee, side),
+                    hero.actionTime,
+                  )
+                : walking
+                    ? walkFrame(hero.travelDistance)
+                    : null;
+
+    final prevKey = _heroCurrent?.textureKey;
+    final linked = melee != null &&
+        hero.strikeNumber != _heroStrikeNumber &&
+        (prevKey?.endsWith('-cycle') ?? false);
+    _heroStrikeNumber = hero.strikeNumber;
+
+    if (linked || prevKey != textureKey) {
+      final isPrevSheet = prevKey != null &&
+          RegExp(r'-(walk|skills|punch-cycle|kick-cycle|rear-cycle|guard)$')
+              .hasMatch(prevKey);
+      final canBlend = linked || (frame == null && !isPrevSheet);
+      if (canBlend && _heroCurrent != null) {
+        _heroPrevious = _heroCurrent!.copy();
+      }
+      _heroFadeDuration = linked ? _STRIKE_BLEND_TIME : 0.1;
+      _heroFade = canBlend ? _heroFadeDuration : 0;
+    }
+
+    _heroFade = math.max(0.0, _heroFade - dt);
+    final landing = walking ? 0.0 : hero.landingTime / 0.16;
+    final crouchTarget = hero.action == Move.crouch ? 1.0 : 0.0;
+    _heroCrouch +=
+        (crouchTarget - _heroCrouch) * math.min(1.0, (dt * 1000) / 65.0);
+
+    final src = _sources[textureKey] ?? _sources['${hero.id.name}-idle']!;
+    final artHeight = cast != null
+        ? ABILITY_ART_HEIGHT
+        : guarding
+            ? GUARD_ART_HEIGHT
+            : melee != null
+                ? MELEE_ART_HEIGHT
+                : src.height();
+    final baseline = guarding
+        ? GUARD_BASELINE / GUARD_CELL_SIZE
+        : melee != null
+            ? MELEE_BASELINE / MELEE_CELL_SIZE
+            : frame != null
+                ? WALK_BASELINE / WALK_FRAME_SIZE
+                : 1.0;
+    final baseScale = height / artHeight;
+    final double tilt = hero.y > 0
+        ? (hero.facing * math.max(-0.08, math.min(0.08, hero.vy / 5000)))
+            .toDouble()
+        : hero.action == Move.hurt
+            ? -hero.facing * 0.1
+            : 0.0;
+
+    _heroCurrent = _PoseSnapshot(
+      textureKey: textureKey,
+      frame: frame,
+      originX: 0.5,
+      originY: baseline,
+      scaleX: baseScale * (1 + landing * 0.1 + _heroCrouch * 0.04),
+      scaleY: baseScale * (1 - landing * 0.12 - _heroCrouch * 0.16),
+      flipX: hero.facing == -1,
+      rotation: tilt,
+    );
+  }
+
+  void _syncEnemiesVisual(double dt) {
+    final ids = _brawl.enemies.map((e) => e.id).toSet();
+    _enemyViews.removeWhere((id, _) => !ids.contains(id));
+
+    for (final enemy in _brawl.enemies) {
+      var view = _enemyViews[enemy.id];
+      final initialKey =
+          enemy.kind == EnemyKind.boss ? 'boss' : '${enemy.kind.name}-moves';
+      view ??= _EnemyViewState(
+        _PoseSnapshot(
+          textureKey: initialKey,
+          frame: enemy.kind == EnemyKind.boss ? null : 0,
+          originX: 0.5,
+          originY: 1.0,
+          scaleX: 1,
+          scaleY: 1,
+          flipX: enemy.facing == -1,
+          rotation: 0,
+        ),
+      );
+      _enemyViews[enemy.id] = view;
+
+      final height = enemy.kind == EnemyKind.boss
+          ? 187.0
+          : enemy.kind == EnemyKind.bocil
+              ? 103.0
+              : 151.0;
+
+      if (enemy.kind != EnemyKind.bocil && enemy.hp <= 0) {
+        view.previous = null;
+        view.fade = 0;
+        final fall = enemyFallPose(enemy.kind, enemy.downTime, enemy.x, enemy.facing);
+        view.current = _PoseSnapshot(
+          textureKey: '${enemy.kind.name}-fall',
+          frame: fall.frame,
+          originX: 0.5,
+          originY: ENEMY_FALL_BASELINE / ENEMY_FALL_CELL_SIZE,
+          scaleX: height / ENEMY_FALL_ART_HEIGHT,
+          scaleY: height / ENEMY_FALL_ART_HEIGHT,
+          flipX: enemy.facing == -1,
+          rotation: 0,
+        );
+        continue;
+      }
+
+      final pose = enemyPose(enemy);
+      final guarding =
+          enemy.kind == EnemyKind.boss && enemy.action == EnemyAction.guard;
+      final melee = enemy.kind == EnemyKind.boss &&
+              enemy.action == EnemyAction.attack &&
+              (enemy.attackKind == EnemyAttackKind.punch ||
+                  enemy.attackKind == EnemyAttackKind.kick)
+          ? (enemy.attackKind == EnemyAttackKind.punch
+              ? MeleeMove.punch
+              : MeleeMove.kick)
+          : null;
+
+      if (enemy.kind == EnemyKind.boss &&
+          melee != null &&
+          enemy.strikeNumber != view.strikeNumber &&
+          view.current.textureKey.endsWith('-cycle')) {
+        view.previous = view.current.copy();
+        view.fade = _STRIKE_BLEND_TIME;
+      }
+      view.strikeNumber = enemy.strikeNumber;
+      view.fade = melee != null ? math.max(0.0, view.fade - dt) : 0.0;
+
+      final String textureKey;
+      final int? frame;
+      if (enemy.cast != null) {
+        textureKey = 'boss-skills';
+        frame = abilityFrame(enemy.cast!, enemy.actionTime);
+      } else if (guarding) {
+        textureKey = 'boss-guard';
+        frame = bossGuardFrame(enemy.actionTime);
+      } else if (melee != null) {
+        final side = enemy.meleeSides[melee];
+        textureKey =
+            'boss-${side == MeleeSide.rear ? 'rear' : melee.name}-cycle';
+        frame = meleeAtlasFrame(
+          melee,
+          side,
+          bossMelee(stageIndex, melee, side),
+          enemy.actionTime,
+        );
+      } else if (pose.atlas) {
+        textureKey = '${enemy.kind.name}-moves';
+        frame = pose.frame;
+      } else {
+        textureKey = enemy.kind.name;
+        frame = null;
+      }
+
+      final originY = enemy.cast != null
+          ? WALK_BASELINE / WALK_FRAME_SIZE
+          : guarding
+              ? GUARD_BASELINE / GUARD_CELL_SIZE
+              : melee != null
+                  ? MELEE_BASELINE / MELEE_CELL_SIZE
+                  : pose.atlas
+                      ? 0.94
+                      : 1.0;
+
+      final breath = enemy.kind == EnemyKind.boss &&
+              enemy.action == EnemyAction.idle
+          ? math.sin(_time * 3.2) * 0.012
+          : 0.0;
+
+      final src = _sources[textureKey]!;
+      final baseArtHeight = enemy.cast != null
+          ? ABILITY_ART_HEIGHT
+          : guarding
+              ? GUARD_ART_HEIGHT
+              : melee != null
+                  ? MELEE_ART_HEIGHT
+                  : src.height();
+      final scale =
+          (height / baseArtHeight) * (pose.atlas && melee == null ? 1.13 : 1.0);
+      final rotation = enemy.action == EnemyAction.hurt
+          ? -enemy.facing * 0.13
+          : (enemy.action == EnemyAction.attack && melee == null
+              ? enemy.facing * 0.045
+              : 0.0);
+
+      view.current = _PoseSnapshot(
+        textureKey: textureKey,
+        frame: frame,
+        originX: 0.5,
+        originY: originY,
+        scaleX: scale * (1 - breath / 2),
+        scaleY: scale * (1 + breath),
+        flipX: enemy.facing == -1,
+        rotation: rotation,
+      );
+    }
+  }
+
+  void _drawPose(
+    Canvas canvas,
+    _PoseSnapshot snap,
+    double x,
+    double y,
+    double alpha,
+  ) {
+    final src = _sources[snap.textureKey];
+    if (src == null || alpha <= 0.001) return;
+    final sprite = src.spriteAt(snap.frame ?? 0);
+    final w = src.width();
+    final h = src.height();
+    canvas.save();
+    canvas.translate(x, y);
+    canvas.rotate(snap.rotation);
+    canvas.scale(snap.flipX ? -snap.scaleX : snap.scaleX, snap.scaleY);
+    canvas.translate(-snap.originX * w, -snap.originY * h);
+    sprite.render(
+      canvas,
+      overridePaint: Paint()
+        ..color = Color.fromRGBO(255, 255, 255, alpha.clamp(0.0, 1.0))
+        ..filterQuality = FilterQuality.low,
+    );
+    canvas.restore();
+  }
+
+  @override
+  void render(Canvas canvas) {
+    super.render(canvas);
+    if (!_loaded || size.x <= 0 || size.y <= 0) return;
+
+    final scale = math.min(size.x / ARENA_WIDTH, size.y / ARENA_HEIGHT);
+    final visW = size.x / scale;
+    final visH = size.y / scale;
+    final view = arenaViewport(visW, visH);
+
+    canvas.save();
+    canvas.translate(size.x / 2, size.y / 2);
+    canvas.scale(scale, scale);
+    canvas.translate(-ARENA_WIDTH / 2, -ARENA_HEIGHT / 2);
+
+    // Depth 0: Stage backdrop
+    final stageImg = _sources['stage']?.fullImage;
+    if (stageImg != null) {
+      final rect = Rect.fromCenter(
+        center: Offset(ARENA_WIDTH / 2, view.backdropY),
+        width: view.backdropWidth,
+        height: view.backdropHeight,
+      );
+      canvas.drawImageRect(
+        stageImg,
+        Rect.fromLTWH(
+            0, 0, stageImg.width.toDouble(), stageImg.height.toDouble()),
+        rect,
+        Paint()..filterQuality = FilterQuality.low,
+      );
+    }
+
+    // Depth 1: Floor shade
+    final shadeRect =
+        Rect.fromLTWH(view.left, 340, visW, view.top + visH - 340);
+    canvas.drawRect(
+      shadeRect,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(0, shadeRect.top),
+          Offset(0, shadeRect.bottom),
+          [
+            const Color(0xFF000000).withValues(alpha: 0.04),
+            const Color(0xFF000000).withValues(alpha: 0.25),
+          ],
+        ),
+    );
+
+    // Depth 2: Shadows
+    final hero = _brawl.hero;
+    if (hero.hp <= 0) {
+      final fall = heroFallPose(hero.downTime, hero.x, hero.facing);
+      _drawShadow(
+        canvas,
+        fall.x,
+        465,
+        95 * fall.shadowWidth,
+        16,
+        math.max(0.16, 0.5 - hero.y / 500),
+      );
+    } else {
+      _drawShadow(
+        canvas,
+        hero.x,
+        465,
+        95,
+        16,
+        math.max(0.16, 0.5 - hero.y / 500),
+      );
+    }
+
+    for (final enemy in _brawl.enemies) {
+      if (enemy.kind != EnemyKind.bocil && enemy.hp <= 0) {
+        final fall =
+            enemyFallPose(enemy.kind, enemy.downTime, enemy.x, enemy.facing);
+        final alpha = enemy.kind == EnemyKind.boss
+            ? 1.0
+            : math.max(0.42, 1.0 - math.max(0.0, enemy.downTime - 0.7) * 0.8);
+        _drawShadow(
+          canvas,
+          fall.x,
+          463,
+          (enemy.kind == EnemyKind.boss ? 125.0 : 86.0) * fall.shadowWidth,
+          14 * 0.8,
+          0.5 * alpha,
+        );
+      } else {
+        final escapeAlpha = math.max(
+          0.0,
+          1.0 -
+              math.max(0.0, enemy.actionTime - BOCIL_STARTLE_TIME) /
+                  (0.8 - BOCIL_STARTLE_TIME),
+        );
+        _drawShadow(
+          canvas,
+          enemy.x,
+          465,
+          enemy.kind == EnemyKind.boss ? 125 : 86,
+          14,
+          enemy.fleeing ? 0.35 * escapeAlpha : 0.5,
+        );
+      }
+    }
+
+    // Depth 3: Boss warning box
+    BrawlEnemy? activeBoss;
+    for (final e in _brawl.enemies) {
+      if (e.kind == EnemyKind.boss && e.hp > 0) {
+        activeBoss = e;
+        break;
+      }
+    }
+    if (activeBoss != null &&
+        activeBoss.cast != null &&
+        !activeBoss.cast!.released) {
+      final cast = activeBoss.cast!;
+      final fill =
+          ((cast.duration - activeBoss.actionTime) / cast.windup).clamp(0.0, 1.0);
+      final left = math.max(0.0, cast.center - cast.radius);
+      final width = math.min(960.0, cast.center + cast.radius) - left;
+      final warnColor = Color(
+        cast.move == AbilityId.ultimate ? 0xFFFF7F70 : bosses[stageIndex].color,
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(left, 440, width, 28),
+        Paint()..color = warnColor.withValues(alpha: 0.16),
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(left, 461, width * fill, 7),
+        Paint()..color = warnColor.withValues(alpha: 0.64),
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(left, 440, width, 28),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = warnColor.withValues(alpha: 0.92),
+      );
+    }
+
+    // Depth 3.9 - 4: Enemies
+    for (final enemy in _brawl.enemies) {
+      final viewState = _enemyViews[enemy.id];
+      if (viewState == null) continue;
+
+      if (enemy.kind != EnemyKind.bocil && enemy.hp <= 0) {
+        final fall =
+            enemyFallPose(enemy.kind, enemy.downTime, enemy.x, enemy.facing);
+        final alpha = enemy.kind == EnemyKind.boss
+            ? 1.0
+            : math.max(0.42, 1.0 - math.max(0.0, enemy.downTime - 0.7) * 0.8);
+        _drawPose(canvas, viewState.current, fall.x, ARENA_FLOOR, alpha);
+        continue;
+      }
+
+      final melee = enemy.kind == EnemyKind.boss &&
+              enemy.action == EnemyAction.attack &&
+              (enemy.attackKind == EnemyAttackKind.punch ||
+                  enemy.attackKind == EnemyAttackKind.kick)
+          ? enemy.attackKind
+          : null;
+      final thrust = enemy.action == EnemyAction.attack &&
+              enemy.cast == null &&
+              melee == null
+          ? math.sin((1 - enemy.actionTime / 0.42) * math.pi) *
+              (enemy.attackKind == EnemyAttackKind.kick ? 12 : 8)
+          : 0.0;
+      final drawX = enemy.x + enemy.facing * thrust;
+
+      final escapeAlpha = math.max(
+        0.0,
+        1.0 -
+            math.max(0.0, enemy.actionTime - BOCIL_STARTLE_TIME) /
+                (0.8 - BOCIL_STARTLE_TIME),
+      );
+      final blendAlpha = 0.65 * viewState.fade / _STRIKE_BLEND_TIME;
+      if (viewState.previous != null && blendAlpha > 0.001) {
+        _drawPose(canvas, viewState.previous!, drawX, ARENA_FLOOR, blendAlpha);
+      }
+      final mainAlpha =
+          (enemy.fleeing ? escapeAlpha : (enemy.hitFlash > 0 ? 0.65 : 1.0)) *
+              (1 - blendAlpha);
+      _drawPose(canvas, viewState.current, drawX, ARENA_FLOOR, mainAlpha);
+    }
+
+    // Depth 4.9 - 5: Hero
+    if (_heroCurrent != null) {
+      if (hero.hp <= 0) {
+        final fall = heroFallPose(hero.downTime, hero.x, hero.facing);
+        _drawPose(canvas, _heroCurrent!, fall.x, ARENA_FLOOR - hero.y, 1.0);
+      } else {
+        final fade =
+            _heroFadeDuration > 0 ? (_heroFade / _heroFadeDuration) : 0.0;
+        const fadeStrength = 0.65;
+        final heroY = ARENA_FLOOR - hero.y;
+        if (_heroPrevious != null && fade > 0.001) {
+          _drawPose(
+              canvas, _heroPrevious!, hero.x, heroY, fade * fadeStrength);
+        }
+        final blink = hero.invulnerableTime > 0
+            ? 0.7 + (math.sin(_time * 35)).abs() * 0.3
+            : 1.0;
+        _drawPose(
+          canvas,
+          _heroCurrent!,
+          hero.x,
+          heroY,
+          blink * (1 - fade * fadeStrength),
+        );
+      }
+    }
+
+    // Depth 8: Enemy HP bars
+    for (final enemy in _brawl.enemies) {
+      if (enemy.hp > 0 && !enemy.fleeing) {
+        final barW = enemy.kind == EnemyKind.boss ? 112.0 : 68.0;
+        final barY = enemy.kind == EnemyKind.boss
+            ? 250.0
+            : enemy.kind == EnemyKind.bocil
+                ? 333.0
+                : 286.0;
+        canvas.drawRect(
+          Rect.fromLTWH(enemy.x - barW / 2 - 2, barY - 2, barW + 4, 9),
+          Paint()..color = const Color(0xFF101821).withValues(alpha: 0.85),
+        );
+        final fillColor = Color(
+          enemy.kind == EnemyKind.boss
+              ? bosses[stageIndex].color
+              : enemy.kind == EnemyKind.bocil
+                  ? 0xFFF2DF85
+                  : 0xFFD47A62,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(
+              enemy.x - barW / 2, barY, barW * (enemy.hp / enemy.maxHp), 5),
+          Paint()..color = fillColor,
+        );
+      }
+    }
+
+    // Depth 6, 11, 12, 16: VFX
+    for (final vfx in _vfxList) {
+      vfx.render(canvas);
+    }
+
+    // Depth 13: Boss cue text
+    if (activeBoss != null &&
+        (activeBoss.cast != null || activeBoss.meleeCombo != null)) {
+      final cueText = activeBoss.meleeCombo != null
+          ? meleeCombos[activeBoss.meleeCombo!.name]!.name
+          : bossSkills[stageIndex][activeBoss.cast!.move]!.name;
+      _drawOutlinedText(
+        canvas,
+        text: cueText,
+        x: 480,
+        y: 218,
+        fontSize: 19,
+        color: const Color(0xFFFFF0C9),
+        strokeColor: const Color(0xFF131923),
+        strokeWidth: 5,
+      );
+    }
+
+    // Depth 20: Wave banner
+    if (_bannerAge < _bannerDuration) {
+      double alpha = 1.0;
+      double textScale = 1.0;
+      if (_bannerPop) {
+        final t = (_bannerAge / _bannerDuration).clamp(0.0, 1.0);
+        textScale = 0.8 + 0.2 * math.min(1.0, t * 2.5);
+        alpha = 1.0 - t;
+      } else {
+        if (_bannerAge > 0.9) {
+          alpha = (1.0 - (_bannerAge - 0.9) / 0.36).clamp(0.0, 1.0);
+        }
+      }
+      if (alpha > 0.01) {
+        canvas.save();
+        canvas.translate(480, 166);
+        canvas.scale(textScale, textScale);
+        _drawOutlinedText(
+          canvas,
+          text: _bannerText,
+          x: 0,
+          y: 0,
+          fontSize: 25,
+          color: const Color(0xFFFFF5D9).withValues(alpha: alpha),
+          strokeColor: const Color(0xFF15202A).withValues(alpha: alpha),
+          strokeWidth: 6,
+        );
+        canvas.restore();
+      }
+    }
+
+    canvas.restore();
+  }
+
+  void _drawShadow(
+    Canvas canvas,
+    double x,
+    double y,
+    double width,
+    double height,
+    double alpha,
+  ) {
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(x, y), width: width, height: height),
+      Paint()..color = const Color(0xFF05070B).withValues(alpha: alpha),
+    );
+  }
+}
