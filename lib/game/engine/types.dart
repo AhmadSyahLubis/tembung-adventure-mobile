@@ -144,16 +144,6 @@ class MeleeHistory {
       MeleeHistory(moves: List<MeleeMove>.from(moves), expiresAt: expiresAt);
 }
 
-class CompletedFinisher {
-  final MeleeCombo id;
-  final double expiresAt;
-
-  const CompletedFinisher({required this.id, required this.expiresAt});
-
-  CompletedFinisher clone() =>
-      CompletedFinisher(id: id, expiresAt: expiresAt);
-}
-
 class AbilityCast {
   final AbilityId move;
   final double duration;
@@ -249,7 +239,6 @@ class BrawlHero {
   List<BufferedStrike> bufferedStrikes;
   MeleeHistory? meleeHistory;
   MeleeCombo? finisher;
-  CompletedFinisher? completedFinisher;
   List<double> cooldowns;
   AbilityCast? cast;
   bool guarding;
@@ -260,6 +249,7 @@ class BrawlHero {
   double pulseTime;
   double landingTime;
   double travelDistance;
+  double crouchProgress;
 
   BrawlHero({
     required this.id,
@@ -277,7 +267,6 @@ class BrawlHero {
     required this.bufferedStrikes,
     this.meleeHistory,
     this.finisher,
-    this.completedFinisher,
     required this.cooldowns,
     this.cast,
     required this.guarding,
@@ -288,6 +277,7 @@ class BrawlHero {
     required this.pulseTime,
     required this.landingTime,
     required this.travelDistance,
+    this.crouchProgress = 0,
   });
 
   BrawlHero clone() => BrawlHero(
@@ -306,7 +296,6 @@ class BrawlHero {
         bufferedStrikes: bufferedStrikes.map((s) => s.clone()).toList(),
         meleeHistory: meleeHistory?.clone(),
         finisher: finisher,
-        completedFinisher: completedFinisher?.clone(),
         cooldowns: List<double>.from(cooldowns),
         cast: cast?.clone(),
         guarding: guarding,
@@ -317,6 +306,7 @@ class BrawlHero {
         pulseTime: pulseTime,
         landingTime: landingTime,
         travelDistance: travelDistance,
+        crouchProgress: crouchProgress,
       );
 }
 

@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const SOURCE_ROOT = 'C:\\Project\\tembung-fighting-game';
-const TARGET_ROOT = 'C:\\Project\\tembung-fighting-game-mobile';
+const mobileRoot = fileURLToPath(new URL('../', import.meta.url));
+const [webDirectory] = process.argv.slice(2).filter((arg) => arg !== '--check');
+const webRoot = path.resolve(webDirectory ?? path.join(mobileRoot, '..', 'tembung-fighting-game'));
+const check = process.argv.includes('--check');
 
 const files = [
   ['app/fonts/barlow-condensed-black.ttf', 'assets/fonts/barlow-condensed-black.ttf'],
@@ -31,6 +34,7 @@ for (const id of fighterIds) {
     [`public/game/fighters/walk/${id}.png`, `assets/game/fighters/walk/${id}.png`],
     [`public/game/fighters/skills/${id}.png`, `assets/game/fighters/skills/${id}.png`],
     [`public/game/fighters/guard/${id}.png`, `assets/game/fighters/guard/${id}.png`],
+    [`public/game/fighters/crouch/${id}.webp`, `assets/game/fighters/crouch/${id}.webp`],
     [`public/game/fighters/melee/${id}-punch.webp`, `assets/game/fighters/melee/${id}-punch.webp`],
     [`public/game/fighters/melee/${id}-kick.webp`, `assets/game/fighters/melee/${id}-kick.webp`],
     [`public/game/fighters/melee/${id}-rear.webp`, `assets/game/fighters/melee/${id}-rear.webp`],
@@ -59,18 +63,26 @@ for (const crew of crews) {
   );
 }
 
-let copied = 0;
-let totalBytes = 0;
-for (const [srcRel, dstRel] of files) {
-  const src = path.join(SOURCE_ROOT, srcRel);
-  const dst = path.join(TARGET_ROOT, dstRel);
-  if (!fs.existsSync(src)) {
-    throw new Error(`Missing source asset: ${src}`);
+const shared = files.map(([web, mobile]) => [path.join(webRoot, web), path.join(mobileRoot, mobile)]);
+for (const group of ['bgm', 'sfx']) {
+  const audio = `game/audio/${group}`;
+  for (const name of fs.readdirSync(path.join(mobileRoot, 'assets', audio)).filter((file) => file.endsWith('.wav'))) {
+    shared.push([path.join(mobileRoot, 'assets', audio, name), path.join(webRoot, 'public', audio, name)]);
   }
-  fs.mkdirSync(path.dirname(dst), { recursive: true });
-  fs.copyFileSync(src, dst);
-  totalBytes += fs.statSync(dst).size;
-  copied++;
 }
 
-console.log(`Synced ${copied} assets (${(totalBytes / (1024 * 1024)).toFixed(2)} MB).`);
+let different = 0;
+for (const [source, destination] of shared) {
+  const bytes = fs.readFileSync(source);
+  if (fs.existsSync(destination) && bytes.equals(fs.readFileSync(destination))) continue;
+  different++;
+  if (check) {
+    console.error(`Asset differs or is missing: ${destination}`);
+  } else {
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.copyFileSync(source, destination);
+  }
+}
+
+if (check && different > 0) process.exitCode = 1;
+console.log(`${shared.length} shared assets checked. ${check ? 'Different' : 'Copied'}: ${different}.`);

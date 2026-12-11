@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tembung_adventure_mobile/game/engine/abilities.dart';
+import 'package:tembung_adventure_mobile/game/engine/animation_helpers.dart';
 import 'package:tembung_adventure_mobile/game/engine/brawl.dart';
 import 'package:tembung_adventure_mobile/game/engine/data.dart';
 import 'package:tembung_adventure_mobile/game/engine/difficulty.dart';
@@ -9,6 +10,32 @@ import 'package:tembung_adventure_mobile/game/engine/types.dart';
 
 void main() {
   group('story brawl engine', () {
+    test('plays the crouch frames down and back up with the same timing', () {
+      final state = createBrawl(FighterId.raka, 0);
+      final descent = <int>{};
+      for (int tick = 0; tick < 15; tick++) {
+        stepBrawl(state, 1 / 60, const Controls(crouch: true));
+        descent.add(crouchFrame(state.hero.crouchProgress));
+      }
+      expect(state.hero.action, Move.crouch);
+      expect(state.hero.crouchProgress, 1);
+      expect(descent.toList(), [0, 1, 2, 3, 4, 5]);
+
+      final ascent = <int>{};
+      for (int tick = 0; tick < 15; tick++) {
+        stepBrawl(state, 1 / 60, const Controls());
+        ascent.add(crouchFrame(state.hero.crouchProgress));
+      }
+      expect(state.hero.action, Move.idle);
+      expect(state.hero.crouchProgress, 0);
+      expect(ascent.toList(), [5, 4, 3, 2, 1, 0]);
+
+      stepBrawl(state, 0.2, const Controls(crouch: true));
+      stepBrawl(state, 1 / 60, const Controls(crouch: true, jump: true));
+      expect(state.hero.action, Move.jump);
+      expect(state.hero.crouchProgress, 0);
+    });
+
     test('alternates punch and kick sides independently while facing either way', () {
       for (final id in fighterOrder) {
         final state = createBrawl(id, 0);

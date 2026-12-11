@@ -12,7 +12,6 @@ import '../../game/flame/arena_game.dart';
 import '../theme.dart';
 import '../widgets/arcade_shapes.dart';
 import '../widgets/buttons.dart';
-import '../widgets/combo_guide.dart';
 import 'story_view.dart';
 
 class FightScreen extends StatefulWidget {
@@ -487,8 +486,6 @@ class _FightHud extends StatelessWidget {
                   height: 11,
                   alignRight: false,
                 ),
-                const SizedBox(height: 5),
-                ComboGuide(state: snap),
               ],
             ),
           ),

@@ -74,6 +74,7 @@ flutter:
     - assets/game/fighters/walk/
     - assets/game/fighters/skills/
     - assets/game/fighters/guard/
+    - assets/game/fighters/crouch/
     - assets/game/fighters/melee/
     - assets/game/fighters/defeat/
     - assets/game/effects/fighters/

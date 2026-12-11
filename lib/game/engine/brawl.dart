@@ -154,7 +154,6 @@ void advanceBrawl(BrawlState state) {
   if (state.phase != BrawlPhase.dialogue || state.wave >= 4) return;
   state.events = [];
   clearMeleeInput(state.hero);
-  state.hero.completedFinisher = null;
   _spawnWave(state, state.wave + 1);
   state.hero.hp = math.min(
     state.hero.maxHp,
@@ -166,36 +165,6 @@ void advanceBrawl(BrawlState state) {
 void clearMeleeInput(BrawlHero hero) {
   hero.bufferedStrikes = [];
   hero.meleeHistory = null;
-}
-
-({List<MeleeMove> moves, MeleeCombo? completed}) heroComboPreview(
-  BrawlState state,
-) {
-  final hero = state.hero;
-  final elapsed = state.elapsed;
-  final history = hero.meleeHistory;
-  final melee = hero.action.asMeleeMove;
-  final windup = melee != null &&
-          isMeleeWindup(
-              heroMelee(hero.id, melee, hero.meleeSides[melee]), hero.actionTime)
-      ? melee
-      : null;
-  final recent = history != null && history.expiresAt >= elapsed
-      ? history.moves
-      : const <MeleeMove>[];
-  final moves = windup != null && hero.finisher != null
-      ? List<MeleeMove>.from(meleeCombos[hero.finisher!]!.moves)
-      : List<MeleeMove>.from(recent);
-  if (windup != null && hero.finisher == null) moves.add(windup);
-  for (final strike in hero.bufferedStrikes) {
-    if (strike.expiresAt >= elapsed) moves.add(strike.move);
-  }
-  final completed = hero.completedFinisher;
-  return (
-    moves: moves,
-    completed:
-        completed != null && completed.expiresAt >= elapsed ? completed.id : null,
-  );
 }
 
 void _attack(BrawlState state, Move move) {
@@ -257,10 +226,6 @@ void _resolveHeroAttack(BrawlState state, Move move) {
       abilityId != null ? fighters[hero.id]!.ability(abilityId) : null;
   final meleeMove = move.asMeleeMove;
   final finisher = meleeMove != null ? hero.finisher : null;
-  if (finisher != null) {
-    hero.completedFinisher =
-        CompletedFinisher(id: finisher, expiresAt: state.elapsed + 1.25);
-  }
   final combo = finisher != null ? meleeCombos[finisher] : null;
   final range = (def?.range ?? (move == Move.kick ? 115.0 : 92.0)) +
       (combo?.reach ?? 0);
@@ -589,6 +554,7 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
   if (hero.hp <= 0) {
     clearMeleeInput(hero);
     hero.action = Move.ko;
+    hero.crouchProgress = 0;
     if (hero.y > 0) {
       hero.vy = math.min(0.0, hero.vy) - _HERO_GRAVITY * dt;
       hero.y = math.max(0.0, hero.y + hero.vy * dt);
@@ -727,6 +693,13 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
     hero.bufferedStrikes = hero.bufferedStrikes.sublist(1);
     _attack(state, next.move.asMove);
   }
+
+  final crouchDelta = dt / crouchTransition;
+  hero.crouchProgress = hero.action == Move.crouch
+      ? math.min(1.0, hero.crouchProgress + crouchDelta)
+      : hero.action == Move.idle || hero.action == Move.walk
+          ? math.max(0.0, hero.crouchProgress - crouchDelta)
+          : 0;
 
   for (final enemy in state.enemies) {
     enemy.hitFlash = math.max(0, enemy.hitFlash - dt);

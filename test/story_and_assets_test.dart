@@ -66,6 +66,7 @@ void main() {
           'assets/game/fighters/walk/$assetId.png',
           'assets/game/fighters/skills/$assetId.png',
           'assets/game/fighters/guard/$assetId.png',
+          'assets/game/fighters/crouch/$assetId.webp',
           'assets/game/fighters/melee/$assetId-punch.webp',
           'assets/game/fighters/melee/$assetId-kick.webp',
           'assets/game/fighters/melee/$assetId-rear.webp',

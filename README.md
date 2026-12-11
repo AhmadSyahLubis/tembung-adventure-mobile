@@ -30,7 +30,7 @@ Tembung Adventure Mobile membawa penuh cerita dan sistem pertarungan [Tembung Ad
 2. Bereskan **tiga gelombang anak buah** di setiap stage. Preman menyerang dengan gaya kru bosnya. Bocil usil bisa menguras meter ultimate dan kabur saat tertangkap. Di sela gelombang, HP pulih sedikit dan warga memberi petunjuk cerita.
 3. **Kalahkan bos** untuk membuka tempat berikutnya. Setelah bos terakhir tumbang di Kualanamu, kamu bisa melihat ending jagoan yang dipilih. Stage yang sudah terbuka bisa dimainkan ulang kapan saja.
 
-Pukul, tendang, dan ketuk kartu jurus saat bertanda **Siap**. Serangan yang mengenai preman atau bos mengisi meter ultimate. Saat tanah diberi tanda kotak peringatan, bos sedang menyiapkan jurus. Menjauh dari area itu atau tahan serangan dengan tombol **Tahan**. Kalau bos sedang menangkis dari depan, tunggu tangannya turun atau tembus dengan ultimate.
+Pukul, tendang, dan ketuk tombol jurus di busur kanan saat cincinnya penuh. Serangan yang mengenai preman atau bos mengisi meter ultimate. Saat tanah diberi tanda kotak peringatan, bos sedang menyiapkan jurus. Menjauh dari area itu atau tahan serangan dengan tombol **Tahan**. Kalau bos sedang menangkis dari depan, tunggu tangannya turun atau tembus dengan ultimate.
 
 Pukulan dan tendangan bergantian antara tangan atau kaki depan dan belakang. Ahmad dan Guntur Kabel punya tendangan tinggi. Fatih dan Bang Peluit memutar badan pada salah satu tendangannya. Arah serangan terkunci sejak ancang-ancang, jadi kamu punya ruang untuk menghindar atau menangkis serangan bos.
 
@@ -85,7 +85,7 @@ Sambung tiga serangan berurutan sebelum animasi selesai untuk mengeluarkan penut
 | `Pukul · Tendang · Pukul` | **Tinju Susulan** | Bikin lawan oleng lebih lama. |
 | `Tendang · Pukul · Tendang` | **Sapu Balik** | Mengenai beberapa musuh di depan sekaligus. |
 
-Bos juga bisa menyambung kombo tiga serangan. Nama kombo dan area bahaya bos muncul di arena supaya kamu sempat mundur atau menangkis.
+Bos juga bisa menyambung kombo tiga serangan. Area bahaya jurus bos muncul di arena supaya kamu sempat mundur atau menangkis.
 
 ## Penyimpanan lokal
 
@@ -120,7 +120,8 @@ flutter run
 | `flutter build apk --debug` | Membangun APK debug universal di `build/app/outputs/flutter-apk/app-debug.apk`. |
 | `flutter build apk --release --split-per-abi` | Membangun APK release terpisah per arsitektur CPU (`armeabi-v7a`, `arm64-v8a`, `x86_64`) dengan ukuran lebih ramping. |
 | `dart run flutter_launcher_icons` | Menghasilkan ulang ikon Adaptive Android dan ikon iOS dari [assets/icon/app_icon.png](assets/icon/app_icon.png). |
-| `node tool/sync_assets.mjs` | Menyalin ulang aset visual dan font yang terpakai dari repositori web sumber. |
+| `node tool/sync_assets.mjs` | Menyalin aset visual dan font dari web ke Flutter, serta audio WAV dari Flutter ke web. |
+| `node tool/sync_assets.mjs --check` | Memeriksa kecocokan aset aktif di kedua repositori tanpa mengubah file. |
 | `node tool/generate_audio.mjs` | Merender ulang 5 musik stage dan 69 SFX elemen berformat WAV ke `assets/game/audio/`. |
 
 ## Struktur proyek

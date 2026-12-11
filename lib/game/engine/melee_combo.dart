@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'types.dart';
 
 class ComboDefinition {
@@ -73,20 +72,4 @@ MeleeCombo? matchFinisher(List<MeleeMove> previous, MeleeMove move) {
     }
   }
   return null;
-}
-
-int comboPrefixLength(List<MeleeMove> recent, List<MeleeMove> pattern) {
-  final maxCount = math.min(recent.length, pattern.length);
-  for (int count = maxCount; count > 0; count--) {
-    final start = recent.length - count;
-    bool matches = true;
-    for (int i = 0; i < count; i++) {
-      if (recent[start + i] != pattern[i]) {
-        matches = false;
-        break;
-      }
-    }
-    if (matches) return count;
-  }
-  return 0;
 }

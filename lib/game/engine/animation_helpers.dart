@@ -64,6 +64,13 @@ int bossGuardFrame(double remaining) => guardFrame(
       math.min(remaining, BOSS_GUARD_DURATION - remaining) / GUARD_TRANSITION,
     );
 
+const double crouchCellSize = 384;
+const double crouchBaseline = 366;
+const double crouchArtHeight = 326;
+const double crouchTransition = 0.2;
+
+int crouchFrame(double progress) => math.min(5, (progress * 6).floor());
+
 // Sprite pose
 enum SpritePose { idle, walk, jump, punch, kick, ko }
 

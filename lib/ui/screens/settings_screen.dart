@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../game/engine/data.dart';
-import '../../game/engine/melee_combo.dart';
 import '../../game/engine/types.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
@@ -172,58 +171,13 @@ class SettingsScreen extends StatelessWidget {
                                     style: AppText.display(20)),
                                 const SizedBox(height: 8),
                                 const Text(
-                                  'D-pad kiri untuk jalan, lompat, dan merunduk. Tombol kanan untuk Pukul, Tendang, dan Tahan. Ketuk kartu jurus di tengah bawah saat bertanda Siap.',
+                                  'D-pad kiri untuk jalan, lompat, dan merunduk. Tombol kanan untuk Pukul, Tendang, dan Tahan. Ketuk jurus di busur tombol kanan saat siap.',
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     height: 1.5,
                                     color: AppColors.muted,
                                   ),
                                 ),
-                                const SizedBox(height: 14),
-                                Text('Kombo Tiga Serangan',
-                                    style: AppText.display(20)),
-                                const SizedBox(height: 8),
-                                for (final id in comboOrder)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 6),
-                                    child: Wrap(
-                                      spacing: 10,
-                                      runSpacing: 4,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 8, vertical: 3),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.cardAlt,
-                                            border: Border.all(
-                                                color: AppColors.line),
-                                          ),
-                                          child: Text(
-                                            meleeCombos[id]!
-                                                .moves
-                                                .map((m) => m == MeleeMove.punch
-                                                    ? 'Pukul'
-                                                    : 'Tendang')
-                                                .join(' · '),
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              color: AppColors.gold,
-                                            ),
-                                          ),
-                                        ),
-                                        Text(
-                                          meleeCombos[id]!.name,
-                                          style: const TextStyle(
-                                            fontSize: 12.5,
-                                            color: AppColors.paper,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
                               ],
                             ),
                           ),

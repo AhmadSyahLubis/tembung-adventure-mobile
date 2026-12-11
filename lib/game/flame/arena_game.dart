@@ -12,7 +12,6 @@ import '../engine/animation_helpers.dart';
 import '../engine/brawl.dart';
 import '../engine/data.dart';
 import '../engine/input_hub.dart';
-import '../engine/melee_combo.dart';
 import '../engine/melee_motion.dart';
 import '../engine/types.dart';
 
@@ -137,7 +136,6 @@ class _FloatingLabelVfx extends _ArenaVfx {
   final String text;
   final double startX;
   final double startY;
-  final double delay;
   final double liftY;
   final double fontSize;
   final Color color;
@@ -148,7 +146,6 @@ class _FloatingLabelVfx extends _ArenaVfx {
     required this.startX,
     required this.startY,
     required double duration,
-    this.delay = 0,
     required this.liftY,
     required this.fontSize,
     required this.color,
@@ -157,9 +154,7 @@ class _FloatingLabelVfx extends _ArenaVfx {
 
   @override
   void render(Canvas canvas) {
-    final activeTime = math.max(0.0, age - delay);
-    final activeDuration = math.max(0.001, duration - delay);
-    final t = (activeTime / activeDuration).clamp(0.0, 1.0);
+    final t = (age / duration).clamp(0.0, 1.0);
     final y = startY + liftY * t;
     final alpha = 1.0 - t;
     _drawOutlinedText(
@@ -410,7 +405,7 @@ class TembungArenaGame extends FlameGame {
   double _heroFade = 0;
   double _heroFadeDuration = 0.1;
   int _heroStrikeNumber = 0;
-  double _heroCrouch = 0;
+  static const double _fighterDrawScale = 1.18;
   double _heroGuard = 0;
 
   String _bannerText = 'GELOMBANG 1 / 4';
@@ -497,6 +492,8 @@ class TembungArenaGame extends FlameGame {
           'assets/game/fighters/skills/$assetId.png', WALK_FRAME_SIZE, WALK_FRAME_SIZE),
       loadSheet('${player.name}-guard',
           'assets/game/fighters/guard/$assetId.png', GUARD_CELL_SIZE, GUARD_CELL_SIZE),
+      loadSheet('${player.name}-crouch',
+          'assets/game/fighters/crouch/$assetId.webp', crouchCellSize, crouchCellSize),
       loadSheet('${player.name}-walk',
           'assets/game/fighters/walk/$assetId.png', WALK_FRAME_SIZE, WALK_FRAME_SIZE),
       loadSheet('${player.name}-punch-cycle',
@@ -597,12 +594,13 @@ class TembungArenaGame extends FlameGame {
     final strikeX = event.kickStyle != null && event.facing != null
         ? event.x + event.facing! * 74
         : event.x;
-    final effectY = event.type == BrawlEventType.shield
+    final baseEffectY = event.type == BrawlEventType.shield
         ? 390.0
         : (event.kickStyle == KickStyle.high ||
                 event.kickStyle == KickStyle.spin)
             ? 312.0
             : 365.0;
+    final effectY = ARENA_FLOOR - (ARENA_FLOOR - baseEffectY) * _fighterDrawScale;
 
     final double dur = ability == AbilityId.ultimate
         ? 0.62
@@ -624,19 +622,6 @@ class TembungArenaGame extends FlameGame {
         stageIndex: stageIndex,
         direction: event.facing ?? 1,
       ));
-      if (event.source == EventSource.hero) {
-        _vfxList.add(_FloatingLabelVfx(
-          text: meleeCombos[event.finisher!]!.name,
-          startX: event.x.clamp(135.0, 825.0),
-          startY: effectY - 69,
-          duration: 0.55,
-          delay: 0.21,
-          liftY: -22,
-          fontSize: 20,
-          color: const Color(0xFFFFF2CA),
-          strokeColor: const Color(0xFF21232B),
-        ));
-      }
     } else if (event.type == BrawlEventType.shield) {
       _vfxList.add(_GeomVfx(
         kind: _GeomEffectKind.shield,
@@ -773,7 +758,7 @@ class TembungArenaGame extends FlameGame {
 
   void _syncHeroVisual(double dt) {
     final hero = _brawl.hero;
-    final height = hero.id == FighterId.bima ? 183.0 : 172.0;
+    final height = (hero.id == FighterId.bima ? 183.0 : 172.0) * _fighterDrawScale;
 
     if (hero.hp <= 0) {
       final fall = heroFallPose(hero.downTime, hero.x, hero.facing);
@@ -793,12 +778,14 @@ class TembungArenaGame extends FlameGame {
     }
 
     final pose = poseForMotion(hero.action, hero.y, hero.id);
-    final walking = pose == SpritePose.walk;
+    final crouching = hero.crouchProgress > 0.000001 &&
+        (hero.action == Move.crouch || hero.action == Move.idle || hero.action == Move.walk);
+    final walking = !crouching && pose == SpritePose.walk;
     final melee = hero.action.asMeleeMove;
     final guardStep = dt / GUARD_TRANSITION;
     _heroGuard = (_heroGuard + (hero.guarding ? guardStep : -guardStep))
         .clamp(0.0, 1.0);
-    final guarding =
+    final guarding = !crouching &&
         (hero.action == Move.guard || hero.action == Move.idle) &&
             _heroGuard > 0;
     final cast =
@@ -815,6 +802,8 @@ class TembungArenaGame extends FlameGame {
     } else if (melee != null) {
       textureKey =
           '${hero.id.name}-${side == MeleeSide.rear ? 'rear' : melee.name}-cycle';
+    } else if (crouching) {
+      textureKey = '${hero.id.name}-crouch';
     } else {
       textureKey = '${hero.id.name}-${pose.name}';
     }
@@ -830,9 +819,11 @@ class TembungArenaGame extends FlameGame {
                     heroMelee(hero.id, melee, side),
                     hero.actionTime,
                   )
-                : walking
-                    ? walkFrame(hero.travelDistance)
-                    : null;
+                : crouching
+                    ? crouchFrame(hero.crouchProgress)
+                    : walking
+                        ? walkFrame(hero.travelDistance)
+                        : null;
 
     final prevKey = _heroCurrent?.textureKey;
     final linked = melee != null &&
@@ -842,7 +833,7 @@ class TembungArenaGame extends FlameGame {
 
     if (linked || prevKey != textureKey) {
       final isPrevSheet = prevKey != null &&
-          RegExp(r'-(walk|skills|punch-cycle|kick-cycle|rear-cycle|guard)$')
+          RegExp(r'-(walk|skills|punch-cycle|kick-cycle|rear-cycle|guard|crouch)$')
               .hasMatch(prevKey);
       final canBlend = linked || (frame == null && !isPrevSheet);
       if (canBlend && _heroCurrent != null) {
@@ -853,10 +844,7 @@ class TembungArenaGame extends FlameGame {
     }
 
     _heroFade = math.max(0.0, _heroFade - dt);
-    final landing = walking ? 0.0 : hero.landingTime / 0.16;
-    final crouchTarget = hero.action == Move.crouch ? 1.0 : 0.0;
-    _heroCrouch +=
-        (crouchTarget - _heroCrouch) * math.min(1.0, (dt * 1000) / 65.0);
+    final landing = walking || crouching ? 0.0 : hero.landingTime / 0.16;
 
     final src = _sources[textureKey] ?? _sources['${hero.id.name}-idle']!;
     final artHeight = cast != null
@@ -865,14 +853,18 @@ class TembungArenaGame extends FlameGame {
             ? GUARD_ART_HEIGHT
             : melee != null
                 ? MELEE_ART_HEIGHT
-                : src.height();
+                : crouching
+                    ? crouchArtHeight
+                    : src.height();
     final baseline = guarding
         ? GUARD_BASELINE / GUARD_CELL_SIZE
         : melee != null
             ? MELEE_BASELINE / MELEE_CELL_SIZE
-            : frame != null
-                ? WALK_BASELINE / WALK_FRAME_SIZE
-                : 1.0;
+            : crouching
+                ? crouchBaseline / crouchCellSize
+                : frame != null
+                    ? WALK_BASELINE / WALK_FRAME_SIZE
+                    : 1.0;
     final baseScale = height / artHeight;
     final double tilt = hero.y > 0
         ? (hero.facing * math.max(-0.08, math.min(0.08, hero.vy / 5000)))
@@ -886,8 +878,8 @@ class TembungArenaGame extends FlameGame {
       frame: frame,
       originX: 0.5,
       originY: baseline,
-      scaleX: baseScale * (1 + landing * 0.1 + _heroCrouch * 0.04),
-      scaleY: baseScale * (1 - landing * 0.12 - _heroCrouch * 0.16),
+      scaleX: baseScale * (1 + landing * 0.1),
+      scaleY: baseScale * (1 - landing * 0.12),
       flipX: hero.facing == -1,
       rotation: tilt,
     );
@@ -915,11 +907,11 @@ class TembungArenaGame extends FlameGame {
       );
       _enemyViews[enemy.id] = view;
 
-      final height = enemy.kind == EnemyKind.boss
+      final height = (enemy.kind == EnemyKind.boss
           ? 187.0
           : enemy.kind == EnemyKind.bocil
               ? 103.0
-              : 151.0;
+              : 151.0) * _fighterDrawScale;
 
       if (enemy.kind != EnemyKind.bocil && enemy.hp <= 0) {
         view.previous = null;
@@ -1112,7 +1104,7 @@ class TembungArenaGame extends FlameGame {
         canvas,
         fall.x,
         465,
-        95 * fall.shadowWidth,
+        95 * fall.shadowWidth * _fighterDrawScale,
         16,
         math.max(0.16, 0.5 - hero.y / 500),
       );
@@ -1121,7 +1113,7 @@ class TembungArenaGame extends FlameGame {
         canvas,
         hero.x,
         465,
-        95,
+        95 * _fighterDrawScale,
         16,
         math.max(0.16, 0.5 - hero.y / 500),
       );
@@ -1138,7 +1130,7 @@ class TembungArenaGame extends FlameGame {
           canvas,
           fall.x,
           463,
-          (enemy.kind == EnemyKind.boss ? 125.0 : 86.0) * fall.shadowWidth,
+          (enemy.kind == EnemyKind.boss ? 125.0 : 86.0) * fall.shadowWidth * _fighterDrawScale,
           14 * 0.8,
           0.5 * alpha,
         );
@@ -1153,7 +1145,7 @@ class TembungArenaGame extends FlameGame {
           canvas,
           enemy.x,
           465,
-          enemy.kind == EnemyKind.boss ? 125 : 86,
+          (enemy.kind == EnemyKind.boss ? 125 : 86) * _fighterDrawScale,
           14,
           enemy.fleeing ? 0.35 * escapeAlpha : 0.5,
         );
@@ -1272,11 +1264,12 @@ class TembungArenaGame extends FlameGame {
     for (final enemy in _brawl.enemies) {
       if (enemy.hp > 0 && !enemy.fleeing) {
         final barW = enemy.kind == EnemyKind.boss ? 112.0 : 68.0;
-        final barY = enemy.kind == EnemyKind.boss
+        final baseBarY = enemy.kind == EnemyKind.boss
             ? 250.0
             : enemy.kind == EnemyKind.bocil
                 ? 333.0
                 : 286.0;
+        final barY = ARENA_FLOOR - (ARENA_FLOOR - baseBarY) * _fighterDrawScale;
         canvas.drawRect(
           Rect.fromLTWH(enemy.x - barW / 2 - 2, barY - 2, barW + 4, 9),
           Paint()..color = const Color(0xFF101821).withValues(alpha: 0.85),
@@ -1302,11 +1295,8 @@ class TembungArenaGame extends FlameGame {
     }
 
     // Depth 13: Boss cue text
-    if (activeBoss != null &&
-        (activeBoss.cast != null || activeBoss.meleeCombo != null)) {
-      final cueText = activeBoss.meleeCombo != null
-          ? meleeCombos[activeBoss.meleeCombo!.name]!.name
-          : bossSkills[stageIndex][activeBoss.cast!.move]!.name;
+    if (activeBoss?.cast case final cast?) {
+      final cueText = bossSkills[stageIndex][cast.move]!.name;
       _drawOutlinedText(
         canvas,
         text: cueText,
