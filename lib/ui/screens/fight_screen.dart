@@ -249,19 +249,16 @@ class _FightScreenState extends State<FightScreen> {
                         opacity: controlsLocked ? 0.35 : 1.0,
                         duration: const Duration(milliseconds: 120),
                         child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             _TouchDpad(inputHub: _inputHub),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _SkillBar(
-                                fighter: fighter,
-                                hero: snap?.hero,
-                                onTapSkill: (btn) => _inputHub.tapButton(btn),
-                              ),
+                            FightRightActionPad(
+                              inputHub: _inputHub,
+                              fighter: fighter,
+                              hero: snap?.hero,
+                              onTapSkill: (btn) => _inputHub.tapButton(btn),
                             ),
-                            const SizedBox(width: 10),
-                            _TouchAttacks(inputHub: _inputHub),
                           ],
                         ),
                       ),
@@ -729,60 +726,197 @@ class _TouchDpad extends StatelessWidget {
   }
 }
 
-class _TouchAttacks extends StatelessWidget {
+class FightRightActionPad extends StatelessWidget {
   final InputHub inputHub;
+  final FighterDefinition fighter;
+  final BrawlHero? hero;
+  final ValueChanged<TouchButton> onTapSkill;
 
-  const _TouchAttacks({required this.inputHub});
+  const FightRightActionPad({
+    super.key,
+    required this.inputHub,
+    required this.fighter,
+    required this.hero,
+    required this.onTapSkill,
+  });
+
+  static const double baseWidth = 218.0;
+  static const double baseHeight = 192.0;
+
+  static const Map<AbilityId, TouchButton> _buttonForAbility = {
+    AbilityId.special1: TouchButton.special1,
+    AbilityId.special2: TouchButton.special2,
+    AbilityId.special3: TouchButton.special3,
+    AbilityId.ultimate: TouchButton.ultimate,
+  };
+
+  static const Map<AbilityId, _SkillArcPlacement> _arcPlacements = {
+    AbilityId.special1: _SkillArcPlacement(
+      right: 154,
+      bottom: 4,
+      diameter: 58,
+      tag: 'S1',
+    ),
+    AbilityId.special2: _SkillArcPlacement(
+      right: 124,
+      bottom: 68,
+      diameter: 58,
+      tag: 'S2',
+    ),
+    AbilityId.special3: _SkillArcPlacement(
+      right: 74,
+      bottom: 120,
+      diameter: 58,
+      tag: 'S3',
+    ),
+    AbilityId.ultimate: _SkillArcPlacement(
+      right: 4,
+      bottom: 126,
+      diameter: 62,
+      tag: 'ULT',
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _HoldControlButton(
-          width: 78,
-          height: 44,
-          borderRadius: BorderRadius.circular(22),
-          onHoldChanged: (down) => inputHub.setButton(TouchButton.guard, down),
-          child: const Text(
-            'Tahan',
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+    final mqSize = MediaQuery.sizeOf(context);
+    final mqPadding = MediaQuery.paddingOf(context);
+    final usableWidth =
+        math.max(0.0, mqSize.width - mqPadding.left - mqPadding.right);
+    final usableHeight =
+        math.max(0.0, mqSize.height - mqPadding.top - mqPadding.bottom);
+
+    final availWidth = math.max(120.0, usableWidth - 140.0 - 20.0 - 16.0);
+    final availHeight = math.max(120.0, usableHeight - 114.0);
+    final scale = math
+        .min(1.0, math.min(availWidth / baseWidth, availHeight / baseHeight))
+        .clamp(0.76, 1.0);
+
+    final meter = hero?.meter ?? 0;
+    final accent = Color(fighter.accentRgb);
+
+    return SizedBox(
+      width: baseWidth * scale,
+      height: baseHeight * scale,
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: SizedBox(
+          width: baseWidth,
+          height: baseHeight,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                right: 2,
+                bottom: 2,
+                child: _HoldControlButton(
+                  key: const Key('btn_kick'),
+                  width: 68,
+                  height: 52,
+                  borderRadius: BorderRadius.circular(26),
+                  borderColor: const Color(0xFFF18A72),
+                  onHoldChanged: (down) =>
+                      inputHub.setButton(TouchButton.kick, down),
+                  child: const Text(
+                    'Tendang',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 78,
+                bottom: 2,
+                child: _HoldControlButton(
+                  key: const Key('btn_punch'),
+                  width: 66,
+                  height: 52,
+                  borderRadius: BorderRadius.circular(26),
+                  borderColor: const Color(0xFFF4B373),
+                  onHoldChanged: (down) =>
+                      inputHub.setButton(TouchButton.punch, down),
+                  child: const Text(
+                    'Pukul',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 34,
+                bottom: 62,
+                child: _HoldControlButton(
+                  key: const Key('btn_guard'),
+                  width: 78,
+                  height: 44,
+                  borderRadius: BorderRadius.circular(22),
+                  onHoldChanged: (down) =>
+                      inputHub.setButton(TouchButton.guard, down),
+                  child: const Text(
+                    'Tahan',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              for (int index = 0; index < abilityIds.length; index++)
+                Builder(builder: (context) {
+                  final move = abilityIds[index];
+                  final placement = _arcPlacements[move]!;
+                  final ultimate = move == AbilityId.ultimate;
+                  final spec = fighter.ability(move);
+                  final remaining =
+                      ultimate ? 0.0 : (hero?.cooldowns[index] ?? 0.0);
+                  final ready = hero != null &&
+                      (ultimate ? meter >= 100 : remaining == 0);
+                  final charge = ultimate
+                      ? (meter / 100.0).clamp(0.0, 1.0)
+                      : (1.0 - remaining / spec.cooldown).clamp(0.0, 1.0);
+                  final status = hero == null
+                      ? '...'
+                      : ready
+                          ? 'Siap'
+                          : ultimate
+                              ? '${meter.floor()}%'
+                              : '${remaining.ceil()}s';
+                  final tone = ultimate ? const Color(0xFFFFD46D) : accent;
+
+                  return Positioned(
+                    right: placement.right,
+                    bottom: placement.bottom,
+                    child: _SkillArcButton(
+                      key: Key('skill_button_${move.name}'),
+                      diameter: placement.diameter,
+                      tag: placement.tag,
+                      label: spec.name,
+                      status: status,
+                      semanticsLabel:
+                          '${ultimate ? 'Ultimate' : 'Skill ${index + 1}'} ${spec.name} $status',
+                      charge: charge,
+                      tone: tone,
+                      ready: ready,
+                      ultimate: ultimate,
+                      onTap: () => onTapSkill(_buttonForAbility[move]!),
+                    ),
+                  );
+                }),
+            ],
           ),
         ),
-        const SizedBox(height: 5),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _HoldControlButton(
-              width: 62,
-              height: 48,
-              borderRadius: BorderRadius.circular(24),
-              borderColor: const Color(0xFFF4B373),
-              onHoldChanged: (down) =>
-                  inputHub.setButton(TouchButton.punch, down),
-              child: const Text(
-                'Pukul',
-                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
-              ),
-            ),
-            const SizedBox(width: 6),
-            _HoldControlButton(
-              width: 68,
-              height: 48,
-              borderRadius: BorderRadius.circular(24),
-              borderColor: const Color(0xFFF18A72),
-              onHoldChanged: (down) =>
-                  inputHub.setButton(TouchButton.kick, down),
-              child: const Text(
-                'Tendang',
-                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
-        ),
-      ],
+      ),
     );
   }
+}
+
+class _SkillArcPlacement {
+  final double right;
+  final double bottom;
+  final double diameter;
+  final String tag;
+
+  const _SkillArcPlacement({
+    required this.right,
+    required this.bottom,
+    required this.diameter,
+    required this.tag,
+  });
 }
 
 class _HoldControlButton extends StatefulWidget {
@@ -794,6 +928,7 @@ class _HoldControlButton extends StatefulWidget {
   final Widget child;
 
   const _HoldControlButton({
+    super.key,
     required this.width,
     required this.height,
     required this.borderRadius,
@@ -874,137 +1009,229 @@ class _HoldControlButtonState extends State<_HoldControlButton> {
   }
 }
 
-class _SkillBar extends StatelessWidget {
-  final FighterDefinition fighter;
-  final BrawlHero? hero;
-  final ValueChanged<TouchButton> onTapSkill;
+class _SkillArcButton extends StatefulWidget {
+  final double diameter;
+  final String tag;
+  final String label;
+  final String status;
+  final String semanticsLabel;
+  final double charge;
+  final Color tone;
+  final bool ready;
+  final bool ultimate;
+  final VoidCallback onTap;
 
-  const _SkillBar({
-    required this.fighter,
-    required this.hero,
-    required this.onTapSkill,
+  const _SkillArcButton({
+    super.key,
+    required this.diameter,
+    required this.tag,
+    required this.label,
+    required this.status,
+    required this.semanticsLabel,
+    required this.charge,
+    required this.tone,
+    required this.ready,
+    required this.ultimate,
+    required this.onTap,
   });
 
-  static const Map<AbilityId, TouchButton> _buttonForAbility = {
-    AbilityId.special1: TouchButton.special1,
-    AbilityId.special2: TouchButton.special2,
-    AbilityId.special3: TouchButton.special3,
-    AbilityId.ultimate: TouchButton.ultimate,
-  };
+  @override
+  State<_SkillArcButton> createState() => _SkillArcButtonState();
+}
+
+class _SkillArcButtonState extends State<_SkillArcButton> {
+  final Set<int> _pointers = <int>{};
+
+  void _addPointer(int pointer) {
+    final wasEmpty = _pointers.isEmpty;
+    _pointers.add(pointer);
+    if (wasEmpty && widget.ready) {
+      setState(() {});
+      widget.onTap();
+    } else if (wasEmpty) {
+      setState(() {});
+    }
+  }
+
+  void _removePointer(int pointer) {
+    if (_pointers.remove(pointer) && _pointers.isEmpty && mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _SkillArcButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.ready && _pointers.isNotEmpty) {
+      _pointers.clear();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pointers.clear();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final meter = hero?.meter ?? 0;
-    final accent = Color(fighter.accentRgb);
+    final pressed = widget.ready && _pointers.isNotEmpty;
+    const darkInk = Color(0xFF17120E);
+    final fillColor = pressed
+        ? const Color(0xFFFFD08D)
+        : widget.ready
+            ? const Color(0xEB1B232E)
+            : const Color(0xCC131820);
 
-    return Row(
-      children: [
-        for (int index = 0; index < abilityIds.length; index++) ...[
-          if (index > 0) const SizedBox(width: 5),
-          Expanded(
-            child: Builder(builder: (context) {
-              final move = abilityIds[index];
-              final ultimate = move == AbilityId.ultimate;
-              final spec = fighter.ability(move);
-              final remaining = ultimate ? 0.0 : (hero?.cooldowns[index] ?? 0.0);
-              final ready =
-                  hero != null && (ultimate ? meter >= 100 : remaining == 0);
-              final charge = ultimate
-                  ? (meter / 100.0).clamp(0.0, 1.0)
-                  : (1.0 - remaining / spec.cooldown).clamp(0.0, 1.0);
-              final status = ready
-                  ? 'Siap'
-                  : ultimate
-                      ? '${meter.floor()}%'
-                      : remaining > 0
-                          ? '${remaining.ceil()} dtk'
-                          : 'Memuat';
-              final tone = ultimate ? const Color(0xFFFFD46D) : accent;
-
-              return Listener(
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: (_) {
-                  if (ready) onTapSkill(_buttonForAbility[move]!);
-                },
-                child: Container(
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: ready
-                        ? const Color(0xEB1B232E)
-                        : const Color(0xCC131820),
-                    border: Border.all(
-                      color: ready ? tone : Colors.white.withValues(alpha: 0.2),
-                      width: ready ? 1.5 : 1,
+    return Semantics(
+      button: true,
+      enabled: widget.ready,
+      label: widget.semanticsLabel,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) => _addPointer(e.pointer),
+        onPointerUp: (e) => _removePointer(e.pointer),
+        onPointerCancel: (e) => _removePointer(e.pointer),
+        child: Container(
+          width: widget.diameter,
+          height: widget.diameter,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: fillColor,
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x99000000),
+                offset: Offset(0, 2),
+                blurRadius: 4,
+              ),
+            ],
+          ),
+          child: CustomPaint(
+            painter: _SkillRingPainter(
+              progress: widget.charge,
+              color: widget.tone,
+              ready: widget.ready,
+              pressed: pressed,
+              strokeWidth: widget.ultimate ? 3.0 : 2.5,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    widget.tag,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 8,
+                      height: 1.05,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.6,
+                      color: pressed
+                          ? darkInk
+                          : widget.ready
+                              ? widget.tone
+                              : AppColors.muted,
                     ),
                   ),
-                  child: Stack(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(7, 4, 7, 6),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              ultimate ? 'ULTIMATE' : 'SKILL ${index + 1}',
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 8.5,
-                                height: 1.05,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                                color: ready ? tone : AppColors.muted,
-                              ),
-                            ),
-                            Text(
-                              spec.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                height: 1.05,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.paperWarm,
-                              ),
-                            ),
-                            Text(
-                              status,
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                height: 1.05,
-                                fontWeight: FontWeight.w800,
-                                color: ready ? tone : const Color(0xFFE0E3E7),
-                              ),
-                            ),
-                          ],
-                        ),
+                  const SizedBox(height: 1),
+                  if (widget.ready)
+                    Text(
+                      widget.label,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: widget.ultimate ? 8.5 : 8.2,
+                        height: 1.05,
+                        fontWeight: FontWeight.w800,
+                        color: pressed ? darkInk : AppColors.paperWarm,
                       ),
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        height: 4,
-                        child: Stack(
-                          children: [
-                            Container(
-                                color: Colors.white.withValues(alpha: 0.17)),
-                            FractionallySizedBox(
-                              widthFactor: charge,
-                              heightFactor: 1,
-                              child: ColoredBox(color: tone),
-                            ),
-                          ],
-                        ),
+                    )
+                  else ...[
+                    Text(
+                      widget.status,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        height: 1.05,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.paperWarm,
                       ),
-                    ],
-                  ),
-                ),
-              );
-            }),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 7.2,
+                        height: 1.05,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
-        ],
-      ],
+        ),
+      ),
     );
+  }
+}
+
+class _SkillRingPainter extends CustomPainter {
+  final double progress;
+  final Color color;
+  final bool ready;
+  final bool pressed;
+  final double strokeWidth;
+
+  const _SkillRingPainter({
+    required this.progress,
+    required this.color,
+    required this.ready,
+    required this.pressed,
+    required this.strokeWidth,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    final trackPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..color = Colors.white.withValues(alpha: 0.18);
+    canvas.drawCircle(center, radius, trackPaint);
+
+    final sweep = ready ? 2 * math.pi : 2 * math.pi * progress.clamp(0.0, 1.0);
+    if (sweep <= 0) return;
+
+    final arcPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..color = pressed
+          ? const Color(0xFFFFD08D)
+          : ready
+              ? color
+              : color.withValues(alpha: 0.85);
+    canvas.drawArc(rect, -math.pi / 2, sweep, false, arcPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SkillRingPainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.color != color ||
+        oldDelegate.ready != ready ||
+        oldDelegate.pressed != pressed ||
+        oldDelegate.strokeWidth != strokeWidth;
   }
 }

@@ -74,8 +74,8 @@ Lagu lobi **Hei, Tembung!** (`hei-tembung.mp3`), lima musik latar stage, dan 69 
 Aplikasi berjalan dalam orientasi **landscape** penuh dengan kontrol layar sentuh multi-touch berbasis `Listener`, sehingga kamu bisa menahan tombol gerak sambil menekan serangan secara bersamaan tanpa jeda gestur.
 
 - **Kiri bawah (D-pad):** Jalan kiri/kanan, lompat, dan merunduk.
-- **Tengah bawah (Kartu Jurus):** Ketuk Skill 1, Skill 2, Skill 3, atau Ultimate saat bertanda **Siap**.
-- **Kanan bawah (Aksi):** Tahan serangan (`Tahan`), `Pukul`, dan `Tendang`, dengan getar sentuh (*haptic feedback*) opsional saat pukulan masuk.
+- **Kanan bawah (Aksi):** Tombol `Pukul`, `Tendang`, dan `Tahan` berada di sudut kanan bawah dengan getar sentuh (*haptic feedback*) opsional saat pukulan masuk.
+- **Kanan bawah (Busur Jurus):** Tombol melingkar `Skill 1` (`S1`), `Skill 2` (`S2`), `Skill 3` (`S3`), dan `Ultimate` (`ULT`) melingkari tombol aksi dalam busur jempol kanan agar mudah dijangkau ibu jari kanan tanpa menutupi bagian tengah arena.
 
 Sambung tiga serangan berurutan sebelum animasi selesai untuk mengeluarkan penutup kombo:
 
