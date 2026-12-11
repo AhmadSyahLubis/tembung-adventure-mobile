@@ -1,43 +1,144 @@
-# Tembung Adventure Mobile
+<p align="center">
+  <img src="assets/icon/app_icon.png" alt="Ikon Tembung Adventure Mobile" width="96" />
+</p>
 
-Versi mobile offline dari **Tembung Adventure** yang dibangun dengan **Flutter** dan **Flame**. Seluruh logika pertarungan, cerita 5 stage, audio BGM/SFX, dan penyimpanan progres berjalan **100% offline** di perangkat tanpa backend.
+<h1 align="center">Tembung Adventure Mobile</h1>
 
-## Fitur Utama
+<p align="center">
+  Game aksi 2D pixel art untuk satu pemain di perangkat seluler, 100% offline dengan Flutter dan Flame.
+</p>
 
-- **5 Jagoan dengan Elemen & Jurus Unik**: Ahmad (Api), Yoga (Petir), Anggi (Tanah), Dinda (Air), dan Fatih (Angin) — masing-masing punya 3 skill dan 1 ultimate.
-- **5 Stage & Bos (Simpang Beo → Kualanamu)**: Bang Peluit, Si Rawa, Guntur Kabel, Damar Peti, dan Arga Gema, lengkap dengan 3 gelombang anak buah + Bocil Usil + dialog cerita di sela gelombang.
-- **4 Tingkat Kesulitan**: Pecundang, Jagoan, Pentolan, dan Abang Abangan Koncet (terbuka setelah menamatkan Kualanamu).
-- **3 Kombo Melee Beruntun**:
-  - `Pukul · Pukul · Tendang` → **Tendang Dorong**
-  - `Pukul · Tendang · Pukul` → **Tinju Susulan**
-  - `Tendang · Pukul · Tendang` → **Sapu Balik**
-- **Kontrol Layar Sentuh Multi-Touch Landscape**: D-pad di kiri, kartu jurus di tengah bawah, serta tombol `Tahan`, `Pukul`, dan `Tendang` di kanan dengan dukungan input simultan (`Listener`).
-- **Penyimpanan Lokal Perangkat**: Progres stage per jagoan, tingkat kesulitan, status mute audio, dan pengaturan getar sentuh disimpan lokal lewat `shared_preferences`.
-- **Audio 100% Offline**: Lagu lobi `hei-tembung.mp3`, 5 BGM stage, dan 69 SFX elemen berformat WAV yang dibundel di dalam aplikasi.
+<p align="center">
+  <a href="#cara-main">Cara main</a> ·
+  <a href="#pilih-jagoan">Pilih jagoan</a> ·
+  <a href="#dari-simpang-beo-ke-kualanamu">Lima stage</a> ·
+  <a href="#kontrol-dan-kombo">Kontrol & kombo</a> ·
+  <a href="#penyimpanan-lokal">Penyimpanan lokal</a> ·
+  <a href="#jalankan-lokal">Jalankan lokal</a> ·
+  <a href="https://tembungadventure.vercel.app/">Versi web</a>
+</p>
 
-## Struktur Proyek
+Sore di Simpang Beo, suara peluit dari dekat tugu bikin orang putar balik. Dari situ, pilih satu dari lima jagoan dan ikuti petunjuk sampai ke Kualanamu.
 
-| Lokasi | Isi |
+Tembung Adventure Mobile membawa penuh cerita dan sistem pertarungan [Tembung Adventure](https://github.com/AhmadSyahLubis/Tembung-Adventure) ke aplikasi seluler berbasis **Flutter** dan **Flame**. Seluruh simulasi pertarungan, gambar arena, musik stage, efek jurus, dan penyimpanan progres berjalan lokal di HP tanpa koneksi internet maupun backend.
+
+[![Sampul Tembung Adventure dengan para jagoan di depan tugu burung beo](assets/game/home/simpang-beo-cover.png)](https://tembungadventure.vercel.app/)
+
+## Cara main
+
+1. Tekan **Mulai Cerita**, pilih jagoan, lalu atur tingkat kesulitan di **Peta Cerita**. Petualangan mulai di Simpang Beo.
+2. Bereskan **tiga gelombang anak buah** di setiap stage. Preman menyerang dengan gaya kru bosnya. Bocil usil bisa menguras meter ultimate dan kabur saat tertangkap. Di sela gelombang, HP pulih sedikit dan warga memberi petunjuk cerita.
+3. **Kalahkan bos** untuk membuka tempat berikutnya. Setelah bos terakhir tumbang di Kualanamu, kamu bisa melihat ending jagoan yang dipilih. Stage yang sudah terbuka bisa dimainkan ulang kapan saja.
+
+Pukul, tendang, dan ketuk kartu jurus saat bertanda **Siap**. Serangan yang mengenai preman atau bos mengisi meter ultimate. Saat tanah diberi tanda kotak peringatan, bos sedang menyiapkan jurus. Menjauh dari area itu atau tahan serangan dengan tombol **Tahan**. Kalau bos sedang menangkis dari depan, tunggu tangannya turun atau tembus dengan ultimate.
+
+Pukulan dan tendangan bergantian antara tangan atau kaki depan dan belakang. Ahmad dan Guntur Kabel punya tendangan tinggi. Fatih dan Bang Peluit memutar badan pada salah satu tendangannya. Arah serangan terkunci sejak ancang-ancang, jadi kamu punya ruang untuk menghindar atau menangkis serangan bos.
+
+## Pilih jagoan
+
+![Ahmad dengan elemen api, Yoga petir, Anggi tanah, Dinda air, dan Fatih angin](docs/media/pilihan-jagoan.jpg)
+
+| Jagoan | Elemen | Gaya bertarung | Skill 1 · 2 · 3 | Ultimate |
+| --- | --- | --- | --- | --- |
+| **Ahmad** | Api | Maju dekat dengan tinju dan serbuan api. | Tinju Bara · Luncur Pijar · Sembur Bara | Lingkar Bara |
+| **Yoga** | Petir | Menyambar dari jauh dan berpindah cepat dengan dash. | Sambar Garis · Langkah Tegangan · Sambar Langit | Jaring Kilat |
+| **Anggi** | Tanah | Punya HP paling banyak. Bisa memulihkan sedikit HP dan mendorong musuh. | Retak Tanah · Teguh · Dorong Batu | Gempa Gambir |
+| **Dinda** | Air | Menyerang dari jarak menengah, berlindung dengan tirai air, dan menarik musuh. | Arus Datar · Tirai Air · Pusaran Parit | Arus Balik |
+| **Fatih** | Angin | Cepat mengatur jarak dengan hembusan, dorongan ke dua arah, dan pusaran. | Hembus Samping · Putar Angin · Tarik Pusaran | Langit Berputar |
+
+## Dari Simpang Beo ke Kualanamu
+
+![Latar arena kanal Lau Dendang dan lapak pasar Pajak Gambir](docs/media/latar-arena.jpg)
+
+| Stage | Bos | Yang perlu diperhatikan |
+| --- | --- | --- |
+| [Simpang Beo](assets/game/stages/simpang-beo.png) | **Bang Peluit** | Tiupan anginnya bisa mendorongmu keluar dari jarak serang. |
+| [Lau Dendang](assets/game/stages/lau-dendang.png) | **Si Rawa** | Pusaran kanal bikin langkahmu melambat. |
+| [Tembung](assets/game/stages/tembung.png) | **Guntur Kabel** | Sengatan listrik bisa menguras meter ultimate. |
+| [Pajak Gambir](assets/game/stages/pajak-gambir.png) | **Damar Peti** | Hantaman petinya masih mengurangi sedikit HP saat ditangkis. |
+| [Kualanamu](assets/game/stages/kualanamu.png) | **Arga Gema** | Gelombang suara memberi serangan susulan setelah jeda singkat. |
+
+Lagu lobi **Hei, Tembung!** (`hei-tembung.mp3`), lima musik latar stage, dan 69 efek suara elemen dibundel langsung di dalam aplikasi sebagai file audio offline sehingga seluruh suara tetap berjalan meski perangkat dalam mode pesawat.
+
+## Tingkat kesulitan
+
+| Mode | Bedanya |
 | --- | --- |
-| `lib/game/engine/` | Simulasi pertarungan (`brawl.dart`), data jagoan/bos/stage (`data.dart`), cerita (`story.dart`), kombo, dan input hub dalam Dart murni. |
-| `lib/game/flame/` | Renderer arena 2D (`arena_game.dart`) menggunakan Flame. |
-| `lib/services/` | Penyimpanan lokal (`storage_service.dart`) dan pengelola BGM + pool SFX offline (`audio_service.dart`). |
-| `lib/ui/` | Tema, komponen shape vektor (`arcade_shapes.dart`), dan seluruh 8 layar aplikasi (`home`, `select`, `map`, `story`, `fight`, `result`, `ending`, `settings`). |
-| `tool/` | Skrip utilitas `sync_assets.mjs` (sinkronisasi aset visual/font) dan `generate_audio.mjs` (generator WAV BGM & SFX). |
-| `test/` | Unit test engine pertarungan, validasi cerita & aset, penyimpanan lokal, dan widget test UI landscape. |
+| **Pecundang** | Musuh lebih cepat tumbang, bos lebih jarang pakai jurus, dan HP pulih lebih banyak antar gelombang. |
+| **Jagoan** | Tingkat normal dan pilihan awal saat pertama main. |
+| **Pentolan** | Preman dan bos punya 50% HP lebih banyak dari Jagoan. Bos lebih sering pakai skill dan ultimate. |
+| **Abang Abangan Koncet** | Musuh paling tebal, bos paling agresif, dan pemulihan HP paling sedikit. Terbuka untuk semua jagoan setelah kamu menang di Kualanamu. |
 
-## Menjalankan Lokal
+## Kontrol dan kombo
 
-Pastikan Flutter SDK dan Android SDK sudah terpasang:
+Aplikasi berjalan dalam orientasi **landscape** penuh dengan kontrol layar sentuh multi-touch berbasis `Listener`, sehingga kamu bisa menahan tombol gerak sambil menekan serangan secara bersamaan tanpa jeda gestur.
+
+- **Kiri bawah (D-pad):** Jalan kiri/kanan, lompat, dan merunduk.
+- **Tengah bawah (Kartu Jurus):** Ketuk Skill 1, Skill 2, Skill 3, atau Ultimate saat bertanda **Siap**.
+- **Kanan bawah (Aksi):** Tahan serangan (`Tahan`), `Pukul`, dan `Tendang`, dengan getar sentuh (*haptic feedback*) opsional saat pukulan masuk.
+
+Sambung tiga serangan berurutan sebelum animasi selesai untuk mengeluarkan penutup kombo:
+
+| Urutan sentuh | Penutup | Efek |
+| --- | --- | --- |
+| `Pukul · Pukul · Tendang` | **Tendang Dorong** | Mendorong lawan menjauh. |
+| `Pukul · Tendang · Pukul` | **Tinju Susulan** | Bikin lawan oleng lebih lama. |
+| `Tendang · Pukul · Tendang` | **Sapu Balik** | Mengenai beberapa musuh di depan sekaligus. |
+
+Bos juga bisa menyambung kombo tiga serangan. Nama kombo dan area bahaya bos muncul di arena supaya kamu sempat mundur atau menangkis.
+
+## Penyimpanan lokal
+
+Seluruh progres dan preferensi disimpan langsung di perangkat menggunakan `shared_preferences` tanpa akun atau server:
+
+| Data yang disimpan | Key lokal | Keterangan |
+| --- | --- | --- |
+| Progres stage tiap jagoan | `gema-progress-<id>` | Tersimpan terpisah untuk `raka`, `sari` (Yoga), `bima` (Anggi), `nala` (Dinda), dan `fatih`. |
+| Tingkat kesulitan | `tembung-difficulty` | Menyimpan pilihan terakhir dan membuka mode `Abang Abangan Koncet` setelah Kualanamu tamat. |
+| Status audio | `gema-muted` | Mengingat kondisi suara nyala atau mati. |
+| Getar sentuh | `tembung-haptics` | Mengaktifkan atau mematikan *haptic feedback* saat bertarung. |
+
+Kamu dapat mereset seluruh progres stage per jagoan kapan saja lewat tombol **Reset Progres Lokal** di menu **Pengaturan**.
+
+## Jalankan lokal
+
+Siapkan **Flutter SDK** (3.50+), **Dart SDK**, dan **Android SDK** (untuk target Android), lalu jalankan dari terminal:
 
 ```bash
+git clone https://github.com/AhmadSyahLubis/tembung-adventure-mobile.git
+cd tembung-adventure-mobile
 flutter pub get
-flutter test
 flutter run
 ```
 
-Untuk membangun APK release yang lebih ramping per arsitektur CPU:
+### Perintah tes, build, dan utilitas aset
 
-```bash
-flutter build apk --release --split-per-abi
-```
+| Perintah | Hasil |
+| --- | --- |
+| `flutter analyze` | Memeriksa analisis statis kode Dart/Flutter. |
+| `flutter test` | Menjalankan unit test simulasi pertarungan, cerita, penyimpanan lokal, integritas aset, dan widget test UI landscape. |
+| `flutter build apk --debug` | Membangun APK debug universal di `build/app/outputs/flutter-apk/app-debug.apk`. |
+| `flutter build apk --release --split-per-abi` | Membangun APK release terpisah per arsitektur CPU (`armeabi-v7a`, `arm64-v8a`, `x86_64`) dengan ukuran lebih ramping. |
+| `dart run flutter_launcher_icons` | Menghasilkan ulang ikon Adaptive Android dan ikon iOS dari [assets/icon/app_icon.png](assets/icon/app_icon.png). |
+| `node tool/sync_assets.mjs` | Menyalin ulang aset visual dan font yang terpakai dari repositori web sumber. |
+| `node tool/generate_audio.mjs` | Merender ulang 5 musik stage dan 69 SFX elemen berformat WAV ke `assets/game/audio/`. |
+
+## Struktur proyek
+
+| Lokasi | Isi |
+| --- | --- |
+| [`lib/game/engine/`](lib/game/engine/) | Logika pertarungan murni Dart (`brawl.dart`), data jagoan/bos/stage (`data.dart`), skrip cerita (`story.dart`), kombo, dan `InputHub`. |
+| [`lib/game/flame/`](lib/game/flame/) | Scene arena 2D Flame (`arena_game.dart`) yang merender spritesheet, efek jurus, bayangan, dan indikator serangan bos. |
+| [`lib/services/`](lib/services/) | Layanan penyimpanan lokal (`storage_service.dart`) dan pemutar BGM/SFX offline (`audio_service.dart`). |
+| [`lib/ui/`](lib/ui/) | Tema, shape vektor (`arcade_shapes.dart`), dan seluruh 8 layar aplikasi (Beranda, Pilih Pahlawan, Peta, Cerita, Arena, Hasil, Ending, Pengaturan). |
+| [`assets/`](assets/) | Ikon aplikasi, font `BarlowCondensed`, spritesheet jagoan/bos/preman/efek, latar stage, dan audio WAV/MP3 offline. |
+| [`tool/`](tool/) | Skrip Node.js untuk sinkronisasi aset dan sintesis audio WAV offline. |
+| [`test/`](test/) | Rangkaian tes engine, skrip cerita & aset, `StorageService`, dan navigasi UI landscape. |
+
+## Kredit
+
+Dibuat oleh **Ahmad Syah Lubis**. Kredit lengkap juga tampil di akhir mode cerita.
+
+- [Versi web Tembung Adventure](https://tembungadventure.vercel.app/)
+- [Repositori web (Next.js + Phaser)](https://github.com/AhmadSyahLubis/Tembung-Adventure)
+- [GitHub Ahmad Syah Lubis](https://github.com/AhmadSyahLubis)
