@@ -11,6 +11,7 @@ const files = [
   ['app/fonts/barlow-condensed-black.ttf', 'assets/fonts/barlow-condensed-black.ttf'],
   ['public/game/audio/hei-tembung.mp3', 'assets/game/audio/hei-tembung.mp3'],
   ['public/game/home/simpang-beo-cover.png', 'assets/game/home/simpang-beo-cover.png'],
+  ['public/game/fighters/framing.json', 'assets/game/fighters/framing.json'],
   ...[
     'simpang-beo.png',
     'lau-dendang.png',

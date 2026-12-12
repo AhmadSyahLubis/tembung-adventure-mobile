@@ -2,10 +2,68 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tembung_adventure_mobile/game/engine/animation_helpers.dart';
 import 'package:tembung_adventure_mobile/game/engine/data.dart';
+import 'package:tembung_adventure_mobile/game/engine/hero_sprite_framing.dart';
 import 'package:tembung_adventure_mobile/game/engine/story.dart';
 
 void main() {
   group('story and bundled offline assets', () {
+    test(
+      'anchors all five airborne sprites and reverses the takeoff frames',
+      () {
+        final framing = HeroSpriteFraming.fromJson(
+          File(heroSpriteFramingAsset).readAsStringSync(),
+        );
+        final jumps = [
+          (1312.0, 1097),
+          (1312.0, 1149),
+          (1199.0, 1006),
+          (1293.0, 1036),
+          (569.0, 567),
+        ];
+        for (final (index, id) in fighterOrder.indexed) {
+          final (height, bootY) = jumps[index];
+          final pose = framing.geometry(id, HeroAnimation.jump, height);
+          expect(pose.originY * height, closeTo(bootY, 0.000001));
+        }
+        final heights = [
+          0.01,
+          5.0,
+          10.0,
+          15.0,
+          20.0,
+          25.0,
+          29.0,
+          80.0,
+          29.0,
+          25.0,
+          20.0,
+          15.0,
+          10.0,
+          5.0,
+          0.01,
+          0.0,
+        ];
+        expect(heights.map(framing.jumpTransitionFrame), [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          null,
+          null,
+          null,
+          5,
+          4,
+          3,
+          2,
+          1,
+          0,
+          null,
+        ]);
+      },
+    );
+
     test('builds complete story scenes across all stages, heroes, and beats', () {
       for (int stage = 0; stage < stages.length; stage++) {
         for (final hero in fighterOrder) {

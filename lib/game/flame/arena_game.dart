@@ -5,12 +5,14 @@ import 'package:flame/components.dart';
 import 'package:flame/game.dart';
 import 'package:flame/sprite.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../engine/abilities.dart';
 import '../engine/ability_effects.dart';
 import '../engine/animation_helpers.dart';
 import '../engine/brawl.dart';
 import '../engine/data.dart';
+import '../engine/hero_sprite_framing.dart';
 import '../engine/input_hub.dart';
 import '../engine/melee_motion.dart';
 import '../engine/types.dart';
@@ -396,6 +398,7 @@ class TembungArenaGame extends FlameGame {
   final VoidCallback? onReady;
 
   late BrawlState _brawl;
+  late final HeroSpriteFraming _heroFraming;
   final Map<String, _SpriteSource> _sources = {};
   final Map<int, _EnemyViewState> _enemyViews = {};
   final List<_ArenaVfx> _vfxList = [];
@@ -467,6 +470,9 @@ class TembungArenaGame extends FlameGame {
     }
 
     await Future.wait([
+      rootBundle.loadString(heroSpriteFramingAsset).then((json) {
+        _heroFraming = HeroSpriteFraming.fromJson(json);
+      }),
       loadImage('stage', stage.image),
       loadImage('boss', bosses[stageIndex].image),
       loadSheet('boss-fall', bossDefeatArt(crew).atlas,
@@ -778,9 +784,13 @@ class TembungArenaGame extends FlameGame {
     }
 
     final pose = poseForMotion(hero.action, hero.y, hero.id);
-    final crouching = hero.crouchProgress > 0.000001 &&
-        (hero.action == Move.crouch || hero.action == Move.idle || hero.action == Move.walk);
-    final walking = !crouching && pose == SpritePose.walk;
+    final jumpFrame = pose == SpritePose.jump
+        ? _heroFraming.jumpTransitionFrame(hero.y)
+        : null;
+    final crouching = jumpFrame != null ||
+        (hero.crouchProgress > 0.000001 &&
+            (hero.action == Move.crouch || hero.action == Move.idle || hero.action == Move.walk));
+    final walking = pose == SpritePose.walk;
     final melee = hero.action.asMeleeMove;
     final guardStep = dt / GUARD_TRANSITION;
     _heroGuard = (_heroGuard + (hero.guarding ? guardStep : -guardStep))
@@ -820,7 +830,7 @@ class TembungArenaGame extends FlameGame {
                     hero.actionTime,
                   )
                 : crouching
-                    ? crouchFrame(hero.crouchProgress)
+                    ? jumpFrame ?? crouchFrame(hero.crouchProgress)
                     : walking
                         ? walkFrame(hero.travelDistance)
                         : null;
@@ -844,28 +854,22 @@ class TembungArenaGame extends FlameGame {
     }
 
     _heroFade = math.max(0.0, _heroFade - dt);
-    final landing = walking || crouching ? 0.0 : hero.landingTime / 0.16;
-
     final src = _sources[textureKey] ?? _sources['${hero.id.name}-idle']!;
-    final artHeight = cast != null
-        ? ABILITY_ART_HEIGHT
+    final animation = cast != null
+        ? HeroAnimation.skill
         : guarding
-            ? GUARD_ART_HEIGHT
+            ? HeroAnimation.guard
             : melee != null
-                ? MELEE_ART_HEIGHT
+                ? HeroAnimation.melee
                 : crouching
-                    ? crouchArtHeight
-                    : src.height();
-    final baseline = guarding
-        ? GUARD_BASELINE / GUARD_CELL_SIZE
-        : melee != null
-            ? MELEE_BASELINE / MELEE_CELL_SIZE
-            : crouching
-                ? crouchBaseline / crouchCellSize
-                : frame != null
-                    ? WALK_BASELINE / WALK_FRAME_SIZE
-                    : 1.0;
-    final baseScale = height / artHeight;
+                    ? HeroAnimation.crouch
+                    : walking
+                        ? HeroAnimation.walk
+                        : pose == SpritePose.jump
+                            ? HeroAnimation.jump
+                            : HeroAnimation.idle;
+    final geometry = _heroFraming.geometry(hero.id, animation, src.height());
+    final baseScale = height / geometry.referenceHeight;
     final double tilt = hero.y > 0
         ? (hero.facing * math.max(-0.08, math.min(0.08, hero.vy / 5000)))
             .toDouble()
@@ -877,9 +881,9 @@ class TembungArenaGame extends FlameGame {
       textureKey: textureKey,
       frame: frame,
       originX: 0.5,
-      originY: baseline,
-      scaleX: baseScale * (1 + landing * 0.1),
-      scaleY: baseScale * (1 - landing * 0.12),
+      originY: geometry.originY,
+      scaleX: baseScale,
+      scaleY: baseScale,
       flipX: hero.facing == -1,
       rotation: tilt,
     );

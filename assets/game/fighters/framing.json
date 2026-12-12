@@ -1,0 +1,10 @@
+{
+  "jumpTransitionHeight": 28,
+  "fighters": {
+    "raka": { "idleBaseline": 1286, "walk": 455, "jump": 1286, "jumpBaseline": 1097, "melee": 337, "skill": 381, "guard": 376, "crouch": 326 },
+    "bima": { "idleBaseline": 1235, "walk": 474, "jump": 1223, "jumpBaseline": 1006, "melee": 340, "skill": 381, "guard": 376, "crouch": 340 },
+    "yoga": { "idleBaseline": 1289, "walk": 439, "jump": 1411, "jumpBaseline": 1149, "melee": 344, "skill": 366, "guard": 384, "crouch": 336 },
+    "nala": { "idleBaseline": 1260, "walk": 448, "jump": 1243, "jumpBaseline": 1036, "melee": 337, "skill": 373, "guard": 372, "crouch": 329 },
+    "fatih": { "idleBaseline": 1285, "walk": 411, "jump": 670, "jumpBaseline": 567, "melee": 340, "skill": 381, "guard": 361, "crouch": 329 }
+  }
+}

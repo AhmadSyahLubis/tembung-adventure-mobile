@@ -66,7 +66,6 @@ int bossGuardFrame(double remaining) => guardFrame(
 
 const double crouchCellSize = 384;
 const double crouchBaseline = 366;
-const double crouchArtHeight = 326;
 const double crouchTransition = 0.2;
 
 int crouchFrame(double progress) => math.min(5, (progress * 6).floor());
