@@ -86,7 +86,7 @@ class SelectScreen extends StatelessWidget {
                         const SizedBox(width: 16),
                         const Flexible(
                           child: Text(
-                            'Lima jagoan, lima tempat. Tiap jagoan punya tiga skill, satu ultimate, dan elemen sendiri.',
+                            'Pilih jagoan untuk petualangan dua musim. Tiap jagoan punya tiga skill, satu ultimate, dan elemen sendiri.',
                             textAlign: TextAlign.right,
                             style: TextStyle(
                               fontSize: 11.5,
@@ -187,13 +187,17 @@ class _FighterCard extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      '0${index + 1} / ${fighter.element.toUpperCase()}',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.0,
-                        color: accent,
+                    Expanded(
+                      child: Text(
+                        '0${index + 1} / ${fighter.element.toUpperCase()}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.0,
+                          color: accent,
+                        ),
                       ),
                     ),
                     const ArcadeArrow(

@@ -6,7 +6,9 @@ import '../../game/engine/types.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
 
-class MapScreen extends StatelessWidget {
+enum _MapSeason { first, second }
+
+class MapScreen extends StatefulWidget {
   final FighterId player;
   final Map<FighterId, int> progress;
   final Difficulty difficulty;
@@ -29,11 +31,30 @@ class MapScreen extends StatelessWidget {
   });
 
   @override
+  State<MapScreen> createState() => _MapScreenState();
+}
+
+class _MapScreenState extends State<MapScreen> {
+  late _MapSeason _season;
+
+  int get _cleared => widget.progress[widget.player] ?? 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _season = _cleared >= firstSeasonStageCount
+        ? _MapSeason.second
+        : _MapSeason.first;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final fighter = fighters[player]!;
-    final cleared = progress[player] ?? 0;
-    final maxCleared = progress.values.fold<int>(0, math.max);
-    final difficultyOptions = availableDifficulties(maxCleared, stages.length);
+    final fighter = fighters[widget.player]!;
+    final maxCleared = widget.progress.values.fold<int>(0, math.max);
+    final difficultyOptions = availableDifficulties(maxCleared);
+    final isFirstSeason = _season == _MapSeason.first;
+    final start = isFirstSeason ? 0 : firstSeasonStageCount;
+    final end = isFirstSeason ? firstSeasonStageCount : stages.length;
 
     return Scaffold(
       backgroundColor: AppColors.panel,
@@ -44,11 +65,11 @@ class MapScreen extends StatelessWidget {
             ScreenHeaderBar(
               backLabel: 'Petarung',
               title: 'PETA CERITA',
-              onBack: onBack,
+              onBack: widget.onBack,
               trailing: IconButton(
-                onPressed: onToggleMusic,
+                onPressed: widget.onToggleMusic,
                 icon: Icon(
-                  musicPlaying
+                  widget.musicPlaying
                       ? Icons.music_note_rounded
                       : Icons.music_off_rounded,
                   size: 20,
@@ -74,16 +95,39 @@ class MapScreen extends StatelessWidget {
                                 style: AppText.eyebrow,
                               ),
                               const SizedBox(height: 2),
-                              RichText(
-                                text: TextSpan(
-                                  style: AppText.display(26),
-                                  children: const [
-                                    TextSpan(text: 'Lima tempat. '),
-                                    TextSpan(
-                                      text: 'Lima bos.',
-                                      style: TextStyle(color: AppColors.gold),
-                                    ),
-                                  ],
+                              SegmentedButton<_MapSeason>(
+                                segments: const [
+                                  ButtonSegment(
+                                    value: _MapSeason.first,
+                                    label: Text('Musim 1'),
+                                  ),
+                                  ButtonSegment(
+                                    value: _MapSeason.second,
+                                    label: Text('Musim 2'),
+                                  ),
+                                ],
+                                selected: {_season},
+                                showSelectedIcon: false,
+                                onSelectionChanged: (season) {
+                                  setState(() => _season = season.single);
+                                },
+                                style: ButtonStyle(
+                                  backgroundColor: WidgetStateProperty.resolveWith(
+                                    (states) => states.contains(WidgetState.selected)
+                                        ? AppColors.gold
+                                        : AppColors.cardAlt,
+                                  ),
+                                  foregroundColor: WidgetStateProperty.resolveWith(
+                                    (states) => states.contains(WidgetState.selected)
+                                        ? AppColors.ink
+                                        : AppColors.paper,
+                                  ),
+                                  side: const WidgetStatePropertyAll(
+                                    BorderSide(color: AppColors.line),
+                                  ),
+                                  shape: const WidgetStatePropertyAll(
+                                    RoundedRectangleBorder(),
+                                  ),
                                 ),
                               ),
                             ],
@@ -91,18 +135,48 @@ class MapScreen extends StatelessWidget {
                         ),
                         const SizedBox(width: 12),
                         Flexible(
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            alignment: WrapAlignment.end,
-                            children: [
-                              for (final level in difficultyOptions)
-                                _DifficultyChip(
-                                  config: difficulties[level]!,
-                                  selected: difficulty == level,
-                                  onTap: () => onSelectDifficulty(level),
-                                ),
-                            ],
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              if (constraints.maxWidth < 320) {
+                                return DropdownButton<Difficulty>(
+                                  value: widget.difficulty,
+                                  isExpanded: true,
+                                  dropdownColor: AppColors.cardAlt,
+                                  style: const TextStyle(
+                                    color: AppColors.paper,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                  items: [
+                                    for (final level in difficultyOptions)
+                                      DropdownMenuItem(
+                                        value: level,
+                                        child: Text(
+                                          difficulties[level]!.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                  ],
+                                  onChanged: (level) {
+                                    if (level != null) widget.onSelectDifficulty(level);
+                                  },
+                                );
+                              }
+                              return Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                alignment: WrapAlignment.end,
+                                children: [
+                                  for (final level in difficultyOptions)
+                                    _DifficultyChip(
+                                      config: difficulties[level]!,
+                                      selected: widget.difficulty == level,
+                                      onTap: () => widget.onSelectDifficulty(level),
+                                    ),
+                                ],
+                              );
+                            },
                           ),
                         ),
                       ],
@@ -111,16 +185,16 @@ class MapScreen extends StatelessWidget {
                     Expanded(
                       child: Row(
                         children: [
-                          for (int i = 0; i < stages.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 8),
+                          for (int i = start; i < end; i++) ...[
+                            if (i > start) const SizedBox(width: 8),
                             Expanded(
                               child: _StageCard(
                                 index: i,
                                 stage: stages[i],
                                 boss: bosses[i],
-                                unlocked: i <= cleared,
-                                completed: i < cleared,
-                                onTap: () => onSelectStage(i),
+                                unlocked: i <= _cleared,
+                                completed: i < _cleared,
+                                onTap: () => widget.onSelectStage(i),
                               ),
                             ),
                           ],
@@ -260,12 +334,14 @@ class _StageCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '0${index + 1}',
+                      stageNumber(index),
                       style: AppText.display(26, color: Colors.white),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       status,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 8.5,
                         fontWeight: FontWeight.w800,

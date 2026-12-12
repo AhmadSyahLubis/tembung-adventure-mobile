@@ -28,7 +28,7 @@ class EndingScreen extends StatelessWidget {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset('assets/game/stages/kualanamu.png', fit: BoxFit.cover),
+          Image.asset(stages.last.image, fit: BoxFit.cover),
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -49,7 +49,7 @@ class EndingScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('LIMA TITIK / TAMAT', style: AppText.eyebrow),
+                    const Text('MUSIM 2 / TAMAT', style: AppText.eyebrow),
                     const SizedBox(height: 4),
                     RichText(
                       text: TextSpan(

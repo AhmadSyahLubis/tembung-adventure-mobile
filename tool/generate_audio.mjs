@@ -250,6 +250,51 @@ const stageMusic = [
     ],
     bass: [0, 4, 6, 8, 12, 14], kick: [0, 4, 8, 12], snare: [4, 12], hats: [2, 6, 7, 10, 14, 15],
   },
+  {
+    bpm: 110, root: 50, lead: 'triangle',
+    harmony: [[0, 3], [5, 3], [8, 4], [7, 4]],
+    phrases: [
+      [12, null, 15, null, 17, 15, null, 12, 10, null, 7, null, 10, 12, null, null],
+      [17, null, 19, null, 15, 12, null, 15, 17, null, 15, null, 12, null, 10, null],
+    ],
+    bass: [0, 3, 6, 8, 11, 14], kick: [0, 7, 8, 11], snare: [4, 12], hats: [2, 6, 10, 14],
+  },
+  {
+    bpm: 122, root: 53, lead: 'sine',
+    harmony: [[0, 4], [5, 4], [9, 3], [7, 4]],
+    phrases: [
+      [7, 9, null, 12, null, 9, 7, null, 4, 7, null, 9, null, 7, 4, null],
+      [12, null, 16, 14, null, 12, 9, null, 7, 9, null, 12, 9, null, 7, null],
+    ],
+    bass: [0, 3, 5, 8, 11, 13], kick: [0, 5, 8, 13], snare: [4, 12, 15], hats: [2, 6, 9, 13, 15],
+  },
+  {
+    bpm: 147, root: 46, lead: 'square',
+    harmony: [[0, 3], [10, 4], [6, 4], [7, 4]],
+    phrases: [
+      [12, null, 12, 15, 18, null, 17, 15, 12, null, 10, null, 12, 15, null, 7],
+      [24, null, 22, 19, 18, 19, null, 15, 17, 15, null, 12, 10, null, 7, null],
+    ],
+    bass: [0, 2, 4, 7, 8, 10, 12, 14], kick: [0, 3, 7, 8, 11], snare: [4, 12], hats: [2, 5, 6, 9, 13, 15],
+  },
+  {
+    bpm: 106, root: 48, lead: 'triangle',
+    harmony: [[0, 3], [5, 3], [8, 4], [10, 4]],
+    phrases: [
+      [7, null, 10, 12, null, 10, null, 7, 5, null, 7, null, 10, 12, null, null],
+      [15, null, 12, 10, null, 7, 10, null, 12, null, 10, 7, null, 5, 3, null],
+    ],
+    bass: [0, 4, 7, 8, 13], kick: [0, 7, 10], snare: [5, 12], hats: [2, 6, 9, 11, 14],
+  },
+  {
+    bpm: 139, root: 42, lead: 'sawtooth',
+    harmony: [[0, 3], [8, 4], [6, 4], [7, 4]],
+    phrases: [
+      [12, null, 15, 18, null, 19, 18, null, 15, 12, null, 10, null, 12, null, 7],
+      [24, null, 22, 19, 18, null, 19, 22, 24, null, 18, 15, 17, null, 12, null],
+    ],
+    bass: [0, 2, 4, 6, 8, 10, 12, 14], kick: [0, 3, 6, 8, 11, 14], snare: [4, 12, 15], hats: [2, 5, 7, 10, 13, 15],
+  },
 ];
 
 function musicNotes(track, step) {
@@ -285,7 +330,14 @@ const noteFrequency = (midi) => 440 * 2 ** ((midi - 69) / 12);
 const rng = createRng();
 let bgmCount = 0;
 
-for (let stageIdx = 0; stageIdx < stageMusic.length; stageIdx++) {
+const onlyStageArg = process.argv.slice(2).find((arg) => arg.startsWith('--stage='));
+const onlyStage = onlyStageArg === undefined ? undefined : Number(onlyStageArg.slice('--stage='.length));
+if (onlyStage !== undefined && (!Number.isInteger(onlyStage) || onlyStage < 0 || onlyStage >= stageMusic.length)) {
+  throw new RangeError(`Use --stage=0 through --stage=${stageMusic.length - 1}`);
+}
+
+const selectedStages = onlyStage === undefined ? [...stageMusic.keys()] : [onlyStage];
+for (const stageIdx of selectedStages) {
   const track = stageMusic[stageIdx];
   const interval = 60 / track.bpm / 4;
   const totalDuration = interval * 128;
@@ -354,6 +406,11 @@ for (let stageIdx = 0; stageIdx < stageMusic.length; stageIdx++) {
 
   applyMasterAndWriteWav(path.join(BGM_DIR, `stage_${stageIdx}.wav`), buf, 1.45);
   bgmCount++;
+}
+
+if (onlyStage !== undefined) {
+  console.log(`Generated stage_${onlyStage}.wav.`);
+  process.exit(0);
 }
 
 // --- SFX helper ---

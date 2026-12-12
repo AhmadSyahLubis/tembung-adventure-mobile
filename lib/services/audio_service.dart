@@ -129,7 +129,7 @@ class AudioService {
 
     final String? targetAsset;
     if (_inLobby) {
-      targetAsset = 'game/audio/hei-tembung.mp3';
+      targetAsset = 'game/audio/maju-lagi.mp3';
     } else if (_stageIndex != null) {
       targetAsset = 'game/audio/bgm/stage_$_stageIndex.wav';
     } else {

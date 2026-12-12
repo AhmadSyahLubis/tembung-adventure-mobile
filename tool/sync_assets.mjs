@@ -10,6 +10,7 @@ const check = process.argv.includes('--check');
 const files = [
   ['app/fonts/barlow-condensed-black.ttf', 'assets/fonts/barlow-condensed-black.ttf'],
   ['public/game/audio/hei-tembung.mp3', 'assets/game/audio/hei-tembung.mp3'],
+  ['public/game/audio/maju-lagi.mp3', 'assets/game/audio/maju-lagi.mp3'],
   ['public/game/home/simpang-beo-cover.png', 'assets/game/home/simpang-beo-cover.png'],
   ['public/game/fighters/framing.json', 'assets/game/fighters/framing.json'],
   ...[
@@ -18,6 +19,11 @@ const files = [
     'tembung.png',
     'pajak-gambir.png',
     'kualanamu.png',
+    'kopdes-merah-putih.png',
+    'penggilingan-padi.png',
+    'bengkel-angkutan.png',
+    'dermaga-sungai.png',
+    'gudang-rantai.png',
   ].map((file) => [`public/game/stages/${file}`, `assets/game/stages/${file}`]),
   ...[
     'raka-bara.png',
@@ -44,7 +50,7 @@ for (const id of fighterIds) {
   );
 }
 
-const crews = ['peluit', 'rawa', 'kabel', 'peti', 'gema'];
+const crews = ['peluit', 'rawa', 'kabel', 'peti', 'gema', 'segel', 'giling', 'dinamo', 'arus', 'rantai'];
 for (const crew of crews) {
   files.push(
     [`public/game/enemies/boss-${crew}.png`, `assets/game/enemies/boss-${crew}.png`],

@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tembung_adventure_mobile/game/engine/animation_helpers.dart';
+import 'package:tembung_adventure_mobile/game/engine/brawl.dart';
 import 'package:tembung_adventure_mobile/game/engine/data.dart';
 import 'package:tembung_adventure_mobile/game/engine/hero_sprite_framing.dart';
 import 'package:tembung_adventure_mobile/game/engine/story.dart';
+import 'package:tembung_adventure_mobile/game/engine/types.dart';
 
 void main() {
   group('story and bundled offline assets', () {
@@ -86,10 +88,30 @@ void main() {
       }
     });
 
+    test('uses the same stage runner name in combat and after wave two', () {
+      const couriers = [
+        'Kurir Segel',
+        'Pelari Gilingan',
+        'Kurir Dinamo',
+        'Pengintai Tambat',
+        'Kurir Gudang',
+      ];
+      for (var stage = 0; stage < stages.length; stage++) {
+        final expected = stage < firstSeasonStageCount
+            ? 'Bocil Usil'
+            : couriers[stage - firstSeasonStageCount];
+        final state = createBrawl(FighterId.raka, stage);
+        final runner = state.enemies.firstWhere((e) => e.kind == EnemyKind.bocil);
+        final scene = getStoryScene(stage, FighterId.raka, StoryBeat.afterWave2);
+        expect(runner.name, expected);
+        expect(scene.lines.first.speaker, expected);
+      }
+    });
+
     test('verifies all visual and offline audio assets exist on disk', () {
       expect(File('assets/fonts/barlow-condensed-black.ttf').existsSync(), isTrue);
       expect(File('assets/game/home/simpang-beo-cover.png').existsSync(), isTrue);
-      expect(File('assets/game/audio/hei-tembung.mp3').existsSync(), isTrue);
+      expect(File('assets/game/audio/maju-lagi.mp3').existsSync(), isTrue);
 
       for (int s = 0; s < stages.length; s++) {
         expect(File('assets/game/audio/bgm/stage_$s.wav').existsSync(), isTrue);

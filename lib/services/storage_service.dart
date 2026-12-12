@@ -45,7 +45,7 @@ class StorageService {
 
   Difficulty loadDifficulty(int maxCleared) {
     final saved = _prefs.getString(_difficultyKey);
-    final allowed = availableDifficulties(maxCleared, stages.length);
+    final allowed = availableDifficulties(maxCleared);
     for (final level in allowed) {
       if (level.name == saved) return level;
     }

@@ -74,6 +74,11 @@ const List<KickStyle> _bossStyles = [
   KickStyle.high,
   KickStyle.front,
   KickStyle.front,
+  KickStyle.front,
+  KickStyle.spin,
+  KickStyle.high,
+  KickStyle.front,
+  KickStyle.front,
 ];
 
 const MeleeSides initialMeleeSides =

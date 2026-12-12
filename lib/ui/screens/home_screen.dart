@@ -136,7 +136,7 @@ class HomeScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 10),
                                 const Text(
-                                  'Ayo keliling Tembung dan sekitarnya. Ikuti petunjuk dari tugu beo sampai Kualanamu.',
+                                  'Ikuti petunjuk dari tugu Simpang Beo sampai Gudang Rantai.',
                                   style: TextStyle(
                                     fontSize: 13.5,
                                     height: 1.45,

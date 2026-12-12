@@ -282,36 +282,39 @@ class _GeomVfx extends _ArenaVfx {
         }
       case _GeomEffectKind.stageSpecial:
         paint.color = color.withValues(alpha: 0.85 * alpha);
-        if (stageIndex == 0) {
-          canvas.drawOval(
-              Rect.fromCenter(center: Offset.zero, width: 150, height: 50),
-              paint);
-          canvas.drawOval(
-              Rect.fromCenter(center: Offset.zero, width: 95, height: 32),
-              paint);
-        } else if (stageIndex == 1) {
-          canvas.drawOval(
-              Rect.fromCenter(
-                  center: const Offset(0, 16), width: 170, height: 38),
-              paint);
-          canvas.drawOval(
-              Rect.fromCenter(
-                  center: const Offset(0, 5), width: 120, height: 26),
-              paint);
-        } else if (stageIndex == 2) {
-          canvas.drawLine(
-              const Offset(-70, -40), const Offset(-15, 4), paint);
-          canvas.drawLine(
-              const Offset(-15, 4), const Offset(-35, 35), paint);
-          canvas.drawLine(
-              const Offset(-35, 35), const Offset(75, -6), paint);
-        } else if (stageIndex == 3) {
-          canvas.drawRect(const Rect.fromLTWH(-64, 6, 128, 34), paint);
-          canvas.drawLine(const Offset(-80, 40), const Offset(80, 40), paint);
-        } else if (stageIndex == 4) {
-          canvas.drawCircle(Offset.zero, 70, paint);
-          canvas.drawCircle(Offset.zero, 42, paint);
-          canvas.drawCircle(Offset.zero, 18, paint);
+        switch (bosses[stageIndex].elementType) {
+          case FighterElement.wind:
+            canvas.drawOval(
+                Rect.fromCenter(center: Offset.zero, width: 150, height: 50),
+                paint);
+            canvas.drawOval(
+                Rect.fromCenter(center: Offset.zero, width: 95, height: 32),
+                paint);
+          case FighterElement.water:
+            canvas.drawOval(
+                Rect.fromCenter(
+                    center: const Offset(0, 16), width: 170, height: 38),
+                paint);
+            canvas.drawOval(
+                Rect.fromCenter(
+                    center: const Offset(0, 5), width: 120, height: 26),
+                paint);
+          case FighterElement.lightning:
+            canvas.drawLine(
+                const Offset(-70, -40), const Offset(-15, 4), paint);
+            canvas.drawLine(
+                const Offset(-15, 4), const Offset(-35, 35), paint);
+            canvas.drawLine(
+                const Offset(-35, 35), const Offset(75, -6), paint);
+          case FighterElement.earth:
+            canvas.drawRect(const Rect.fromLTWH(-64, 6, 128, 34), paint);
+            canvas.drawLine(const Offset(-80, 40), const Offset(80, 40), paint);
+          case FighterElement.echo:
+            canvas.drawCircle(Offset.zero, 70, paint);
+            canvas.drawCircle(Offset.zero, 42, paint);
+            canvas.drawCircle(Offset.zero, 18, paint);
+          case FighterElement.fire:
+            break;
         }
       case _GeomEffectKind.kickArc:
         paint
@@ -424,6 +427,8 @@ class TembungArenaGame extends FlameGame {
   bool _finishDispatched = false;
   int _seenContinueToken = 0;
   bool _loaded = false;
+
+  bool get _isSecondSeason => stageIndex >= firstSeasonStageCount;
 
   TembungArenaGame({
     required this.player,
@@ -911,11 +916,12 @@ class TembungArenaGame extends FlameGame {
       );
       _enemyViews[enemy.id] = view;
 
-      final height = (enemy.kind == EnemyKind.boss
-          ? 187.0
-          : enemy.kind == EnemyKind.bocil
-              ? 103.0
-              : 151.0) * _fighterDrawScale;
+      final baseHeight = switch (enemy.kind) {
+        EnemyKind.boss => 187.0,
+        EnemyKind.bocil => _isSecondSeason ? 144.0 : 103.0,
+        EnemyKind.preman => 151.0,
+      };
+      final height = baseHeight * _fighterDrawScale;
 
       if (enemy.kind != EnemyKind.bocil && enemy.hp <= 0) {
         view.previous = null;
@@ -934,7 +940,7 @@ class TembungArenaGame extends FlameGame {
         continue;
       }
 
-      final pose = enemyPose(enemy);
+      final pose = enemyPose(enemy, isSecondSeason: _isSecondSeason);
       final guarding =
           enemy.kind == EnemyKind.boss && enemy.action == EnemyAction.guard;
       final melee = enemy.kind == EnemyKind.boss &&
@@ -1007,7 +1013,7 @@ class TembungArenaGame extends FlameGame {
                   : src.height();
       final scale =
           (height / baseArtHeight) * (pose.atlas && melee == null ? 1.13 : 1.0);
-      final rotation = enemy.action == EnemyAction.hurt
+      final rotation = enemy.action == EnemyAction.hurt && !pose.hasHurtPose
           ? -enemy.facing * 0.13
           : (enemy.action == EnemyAction.attack && melee == null
               ? enemy.facing * 0.045
@@ -1268,11 +1274,11 @@ class TembungArenaGame extends FlameGame {
     for (final enemy in _brawl.enemies) {
       if (enemy.hp > 0 && !enemy.fleeing) {
         final barW = enemy.kind == EnemyKind.boss ? 112.0 : 68.0;
-        final baseBarY = enemy.kind == EnemyKind.boss
-            ? 250.0
-            : enemy.kind == EnemyKind.bocil
-                ? 333.0
-                : 286.0;
+        final baseBarY = switch (enemy.kind) {
+          EnemyKind.boss => 250.0,
+          EnemyKind.bocil => _isSecondSeason ? 293.0 : 333.0,
+          EnemyKind.preman => 286.0,
+        };
         final barY = ARENA_FLOOR - (ARENA_FLOOR - baseBarY) * _fighterDrawScale;
         canvas.drawRect(
           Rect.fromLTWH(enemy.x - barW / 2 - 2, barY - 2, barW + 4, 9),

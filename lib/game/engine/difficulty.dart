@@ -1,3 +1,4 @@
+import 'data.dart';
 import 'types.dart';
 
 class DifficultyConfig {
@@ -100,8 +101,8 @@ const Map<Difficulty, DifficultyConfig> difficulties = {
   ),
 };
 
-List<Difficulty> availableDifficulties(int clearedStages, int totalStages) {
-  return clearedStages >= totalStages
+List<Difficulty> availableDifficulties(int clearedStages) {
+  return clearedStages >= firstSeasonStageCount
       ? difficultyOrder
       : difficultyOrder.sublist(0, 3);
 }

@@ -11,14 +11,14 @@
 <p align="center">
   <a href="#cara-main">Cara main</a> ·
   <a href="#pilih-jagoan">Pilih jagoan</a> ·
-  <a href="#dari-simpang-beo-ke-kualanamu">Lima stage</a> ·
+  <a href="#rute-cerita">Sepuluh stage</a> ·
   <a href="#kontrol-dan-kombo">Kontrol & kombo</a> ·
   <a href="#penyimpanan-lokal">Penyimpanan lokal</a> ·
   <a href="#jalankan-lokal">Jalankan lokal</a> ·
   <a href="https://tembungadventure.vercel.app/">Versi web</a>
 </p>
 
-Sore di Simpang Beo, suara peluit dari dekat tugu bikin orang putar balik. Dari situ, pilih satu dari lima jagoan dan ikuti petunjuk sampai ke Kualanamu.
+Sore di Simpang Beo, suara peluit dari dekat tugu bikin orang putar balik. Pilih satu dari lima jagoan dan ikuti petunjuk sampai ke Kualanamu. Di sana, surat kiriman membuka jalan ke Kopdes Merah Putih dan lima stage Musim 2.
 
 Tembung Adventure Mobile membawa penuh cerita dan sistem pertarungan [Tembung Adventure](https://github.com/AhmadSyahLubis/Tembung-Adventure) ke aplikasi seluler berbasis **Flutter** dan **Flame**. Seluruh simulasi pertarungan, gambar arena, musik stage, efek jurus, dan penyimpanan progres berjalan lokal di HP tanpa koneksi internet maupun backend.
 
@@ -28,7 +28,7 @@ Tembung Adventure Mobile membawa penuh cerita dan sistem pertarungan [Tembung Ad
 
 1. Tekan **Mulai Cerita**, pilih jagoan, lalu atur tingkat kesulitan di **Peta Cerita**. Petualangan mulai di Simpang Beo.
 2. Bereskan **tiga gelombang anak buah** di setiap stage. Preman menyerang dengan gaya kru bosnya. Bocil usil bisa menguras meter ultimate dan kabur saat tertangkap. Di sela gelombang, HP pulih sedikit dan warga memberi petunjuk cerita.
-3. **Kalahkan bos** untuk membuka tempat berikutnya. Setelah bos terakhir tumbang di Kualanamu, kamu bisa melihat ending jagoan yang dipilih. Stage yang sudah terbuka bisa dimainkan ulang kapan saja.
+3. **Kalahkan bos** untuk membuka tempat berikutnya. Pilih **Lanjut Musim 2** setelah menang di Kualanamu. Ending jagoan yang dipilih tampil setelah Seno Rantai tumbang di Gudang Rantai. Kedua musim bisa dibuka dari Peta Cerita untuk mengulang stage yang sudah terbuka.
 
 Pukul, tendang, dan ketuk tombol jurus di busur kanan saat cincinnya penuh. Serangan yang mengenai preman atau bos mengisi meter ultimate. Saat tanah diberi tanda kotak peringatan, bos sedang menyiapkan jurus. Menjauh dari area itu atau tahan serangan dengan tombol **Tahan**. Kalau bos sedang menangkis dari depan, tunggu tangannya turun atau tembus dengan ultimate.
 
@@ -46,9 +46,11 @@ Pukulan dan tendangan bergantian antara tangan atau kaki depan dan belakang. Ahm
 | **Dinda** | Air | Menyerang dari jarak menengah, berlindung dengan tirai air, dan menarik musuh. | Arus Datar · Tirai Air · Pusaran Parit | Arus Balik |
 | **Fatih** | Angin | Cepat mengatur jarak dengan hembusan, dorongan ke dua arah, dan pusaran. | Hembus Samping · Putar Angin · Tarik Pusaran | Langit Berputar |
 
-## Dari Simpang Beo ke Kualanamu
+## Rute cerita
 
 ![Latar arena kanal Lau Dendang dan lapak pasar Pajak Gambir](docs/media/latar-arena.jpg)
+
+### Musim 1
 
 | Stage | Bos | Yang perlu diperhatikan |
 | --- | --- | --- |
@@ -58,7 +60,17 @@ Pukulan dan tendangan bergantian antara tangan atau kaki depan dan belakang. Ahm
 | [Pajak Gambir](assets/game/stages/pajak-gambir.png) | **Damar Peti** | Hantaman petinya masih mengurangi sedikit HP saat ditangkis. |
 | [Kualanamu](assets/game/stages/kualanamu.png) | **Arga Gema** | Gelombang suara memberi serangan susulan setelah jeda singkat. |
 
-Lagu lobi **Hei, Tembung!** (`hei-tembung.mp3`), lima musik latar stage, dan 69 efek suara elemen dibundel langsung di dalam aplikasi sebagai file audio offline sehingga seluruh suara tetap berjalan meski perangkat dalam mode pesawat.
+### Musim 2
+
+| Stage | Bos | Yang perlu diperhatikan |
+| --- | --- | --- |
+| [Kopdes Merah Putih](assets/game/stages/kopdes-merah-putih.png) | **Raksa Segel** | Cap Batu mengurangi HP meski ditangkis. |
+| [Penggilingan Padi](assets/game/stages/penggilingan-padi.png) | **Rudi Giling** | Badai Gilingan mendorongmu jauh dari jarak serang. |
+| [Bengkel Angkutan](assets/game/stages/bengkel-angkutan.png) | **Jaka Dinamo** | Lonjakan Arus menguras meter ultimate. |
+| [Dermaga Sungai](assets/game/stages/dermaga-sungai.png) | **Nurdin Arus** | Gelombang Deli memperlambat gerakmu. |
+| [Gudang Rantai](assets/game/stages/gudang-rantai.png) | **Seno Rantai** | Gema Rantai mengenai area yang ditandai, lalu menyusul dengan dentuman kedua. |
+
+Lagu lobi **Maju Lagi** (`maju-lagi.mp3`), sepuluh musik latar stage, dan 69 efek suara dibundel di dalam aplikasi dan bisa diputar dalam mode pesawat.
 
 ## Tingkat kesulitan
 
@@ -93,7 +105,7 @@ Seluruh progres dan preferensi disimpan langsung di perangkat menggunakan `share
 
 | Data yang disimpan | Key lokal | Keterangan |
 | --- | --- | --- |
-| Progres stage tiap jagoan | `gema-progress-<id>` | Tersimpan terpisah untuk `raka`, `sari` (Yoga), `bima` (Anggi), `nala` (Dinda), dan `fatih`. |
+| Progres stage tiap jagoan | `gema-progress-<id>` | Tersimpan terpisah untuk `raka`, `sari` (Yoga), `bima` (Anggi), `nala` (Dinda), dan `fatih`. Simpanan yang sudah tamat Kualanamu membuka Kopdes Merah Putih untuk jagoan yang sama. |
 | Tingkat kesulitan | `tembung-difficulty` | Menyimpan pilihan terakhir dan membuka mode `Abang Abangan Koncet` setelah Kualanamu tamat. |
 | Status audio | `gema-muted` | Mengingat kondisi suara nyala atau mati. |
 | Getar sentuh | `tembung-haptics` | Mengaktifkan atau mematikan *haptic feedback* saat bertarung. |
@@ -122,7 +134,7 @@ flutter run
 | `dart run flutter_launcher_icons` | Menghasilkan ulang ikon Adaptive Android dan ikon iOS dari [assets/icon/app_icon.png](assets/icon/app_icon.png). |
 | `node tool/sync_assets.mjs` | Menyalin aset visual dan font dari web ke Flutter, serta audio WAV dari Flutter ke web. |
 | `node tool/sync_assets.mjs --check` | Memeriksa kecocokan aset aktif di kedua repositori tanpa mengubah file. |
-| `node tool/generate_audio.mjs` | Merender ulang 5 musik stage dan 69 SFX elemen berformat WAV ke `assets/game/audio/`. |
+| `node tool/generate_audio.mjs` | Merender ulang 10 musik stage dan 69 SFX berformat WAV ke `assets/game/audio/`. |
 
 ## Struktur proyek
 

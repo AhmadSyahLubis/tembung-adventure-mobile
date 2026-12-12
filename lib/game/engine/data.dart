@@ -90,6 +90,7 @@ class StageDefinition {
   final String place;
   final String time;
   final String enemyCrew;
+  final String runnerName;
   final String image;
   final String story;
 
@@ -98,6 +99,7 @@ class StageDefinition {
     required this.place,
     required this.time,
     required this.enemyCrew,
+    this.runnerName = 'Bocil Usil',
     required this.image,
     required this.story,
   });
@@ -248,6 +250,8 @@ const List<FighterId> fighterOrder = [
   FighterId.fatih,
 ];
 
+const int firstSeasonStageCount = 5;
+
 const List<BossDefinition> bosses = [
   BossDefinition(
     name: 'Bang Peluit',
@@ -294,6 +298,51 @@ const List<BossDefinition> bosses = [
     color: 0xFFC897ED,
     move: 'Gelombang Gema',
   ),
+  BossDefinition(
+    name: 'Raksa Segel',
+    title: 'Juragan Cap',
+    element: 'Tanah',
+    elementType: FighterElement.earth,
+    image: 'assets/game/enemies/boss-segel.png',
+    color: 0xFFD9A86A,
+    move: 'Cap Batu',
+  ),
+  BossDefinition(
+    name: 'Rudi Giling',
+    title: 'Jagoan Cerobong',
+    element: 'Angin',
+    elementType: FighterElement.wind,
+    image: 'assets/game/enemies/boss-giling.png',
+    color: 0xFFE0C27B,
+    move: 'Hembus Sekam',
+  ),
+  BossDefinition(
+    name: 'Jaka Dinamo',
+    title: 'Si Tangan Setrum',
+    element: 'Petir',
+    elementType: FighterElement.lightning,
+    image: 'assets/game/enemies/boss-dinamo.png',
+    color: 0xFFF9DF70,
+    move: 'Sengat Dinamo',
+  ),
+  BossDefinition(
+    name: 'Nurdin Arus',
+    title: 'Juragan Tambat',
+    element: 'Air',
+    elementType: FighterElement.water,
+    image: 'assets/game/enemies/boss-arus.png',
+    color: 0xFF70D5CF,
+    move: 'Pusaran Tambat',
+  ),
+  BossDefinition(
+    name: 'Seno Rantai',
+    title: 'Juragan Gudang',
+    element: 'Gema',
+    elementType: FighterElement.echo,
+    image: 'assets/game/enemies/boss-rantai.png',
+    color: 0xFFC897ED,
+    move: 'Dentum Rantai',
+  ),
 ];
 
 const List<StageDefinition> stages = [
@@ -339,21 +388,68 @@ const List<StageDefinition> stages = [
     enemyCrew: 'gema',
     image: 'assets/game/stages/kualanamu.png',
     story:
-        'Arga Gema memasang speaker di jalan menuju Kualanamu. Cari alat terakhirnya.',
+        'Arga Gema memasang speaker di jalan menuju Kualanamu. Cari tahu siapa yang mengirimnya.',
+  ),
+  StageDefinition(
+    name: 'Kopdes Merah Putih',
+    place: 'Halaman koperasi',
+    time: 'Fajar',
+    enemyCrew: 'segel',
+    runnerName: 'Kurir Segel',
+    image: 'assets/game/stages/kopdes-merah-putih.png',
+    story: 'Raksa menyegel koperasi. Cari surat kirim dari pos Kualanamu.',
+  ),
+  StageDefinition(
+    name: 'Penggilingan Padi',
+    place: 'Kampung sawah',
+    time: 'Pagi',
+    enemyCrew: 'giling',
+    runnerName: 'Pelari Gilingan',
+    image: 'assets/game/stages/penggilingan-padi.png',
+    story: 'Rudi menguasai penggilingan. Ikuti jejak kiriman di antara karung padi.',
+  ),
+  StageDefinition(
+    name: 'Bengkel Angkutan',
+    place: 'Jalur truk',
+    time: 'Siang',
+    enemyCrew: 'dinamo',
+    runnerName: 'Kurir Dinamo',
+    image: 'assets/game/stages/bengkel-angkutan.png',
+    story: 'Cari truk yang dipakai anak buah Jaka untuk membawa peralatan.',
+  ),
+  StageDefinition(
+    name: 'Dermaga Sungai',
+    place: 'Tepi Sungai Deli',
+    time: 'Senja',
+    enemyCrew: 'arus',
+    runnerName: 'Pengintai Tambat',
+    image: 'assets/game/stages/dermaga-sungai.png',
+    story: 'Hadapi Nurdin di dermaga dan cari tahu ke mana muatan dibawa.',
+  ),
+  StageDefinition(
+    name: 'Gudang Rantai',
+    place: 'Pergudangan',
+    time: 'Malam',
+    enemyCrew: 'rantai',
+    runnerName: 'Kurir Gudang',
+    image: 'assets/game/stages/gudang-rantai.png',
+    story: 'Temukan sumber gema di gudang yang dikuasai Seno Rantai.',
   ),
 ];
 
+String stageNumber(int stageIndex) => (stageIndex + 1).toString().padLeft(2, '0');
+
 const Map<FighterId, String> endings = {
   FighterId.raka:
-      'Ahmad kembali ke bengkel. Untuk pertama kalinya malam itu, lampu menyala tanpa berkedip.',
+      'Ahmad membetulkan pintu gudang yang macet, lalu ikut warga mengangkat karung pertama ke mobil Kopdes.',
   FighterId.nala:
-      'Dinda menyeberangi Lau Dendang saat fajar. Jalur pulang kembali tenang.',
+      'Dinda menemani perahu muatan terakhir berlabuh. Warga yang menunggu di Kopdes akhirnya dapat beras pagi itu.',
   FighterId.bima:
-      'Anggi membuka lapak bersama para pedagang. Pajak Gambir kembali riuh oleh suara tawar-menawar.',
+      'Anggi ikut menimbang karung di Kopdes. Kali ini petani melihat sendiri timbangannya, dari karung pertama sampai terakhir.',
   FighterId.sari:
-      'Yoga menutup alat ukurnya di Batang Kuis. Sinyal ganjil itu akhirnya hilang.',
+      'Yoga membetulkan radio di pos dermaga. Saat truk Kopdes berangkat, kabarnya sampai ke petani sebelum matahari terbit.',
   FighterId.fatih:
-      'Fatih duduk di warung dekat jalan masuk Kualanamu. Kedengaran lagi angin lewat di pohon, sama ibu warung manggil orang minum kopi.',
+      'Fatih mengantar kabar ke sopir dari dermaga sampai bengkel. Begitu jalan terbuka, dia singgah dulu bawa nasi bungkus buat mereka.',
 };
 
 const GameCredits gameCredits = GameCredits(

@@ -88,11 +88,21 @@ flutter:
     - assets/game/enemies/defeat/kabel/
     - assets/game/enemies/defeat/peti/
     - assets/game/enemies/defeat/gema/
+    - assets/game/enemies/defeat/segel/
+    - assets/game/enemies/defeat/giling/
+    - assets/game/enemies/defeat/dinamo/
+    - assets/game/enemies/defeat/arus/
+    - assets/game/enemies/defeat/rantai/
     - assets/game/enemies/crews/peluit/
     - assets/game/enemies/crews/rawa/
     - assets/game/enemies/crews/kabel/
     - assets/game/enemies/crews/peti/
     - assets/game/enemies/crews/gema/
+    - assets/game/enemies/crews/segel/
+    - assets/game/enemies/crews/giling/
+    - assets/game/enemies/crews/dinamo/
+    - assets/game/enemies/crews/arus/
+    - assets/game/enemies/crews/rantai/
 
   fonts:
     - family: BarlowCondensed

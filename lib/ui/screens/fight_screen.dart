@@ -438,6 +438,11 @@ class _FightHud extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isSecondSeason = snap.stageIndex >= firstSeasonStageCount;
+    final crewLabel = isSecondSeason ? 'Penjaga & kurir' : 'Preman & bocil';
+    final crewHint = isSecondSeason
+        ? 'Kurir kabur saat terkena serangan'
+        : 'Bocil usil kabur setelah tertangkap';
     final heroHpRatio = (snap.hero.hp / snap.hero.maxHp).clamp(0.0, 1.0);
     final enemyHpRatio = activeBoss != null
         ? (activeBoss!.hp / activeBoss!.maxHp).clamp(0.0, 1.0)
@@ -528,8 +533,7 @@ class _FightHud extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      (snap.wave == 4 ? boss.element : 'Preman & bocil')
-                          .toUpperCase(),
+                      (snap.wave == 4 ? boss.element : crewLabel).toUpperCase(),
                       style: const TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w800,
@@ -564,9 +568,7 @@ class _FightHud extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  snap.wave == 4
-                      ? bossStatus
-                      : 'Bocil usil kabur setelah tertangkap',
+                  snap.wave == 4 ? bossStatus : crewHint,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

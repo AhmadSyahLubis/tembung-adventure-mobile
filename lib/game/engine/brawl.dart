@@ -13,6 +13,11 @@ const List<String> _minionNames = [
   'Kroco Kabel',
   'Penagih Pasar',
   'Pengikut Gema',
+  'Anak Segel',
+  'Penjaga Gilingan',
+  'Kroco Dinamo',
+  'Anak Tambat',
+  'Pengawal Rantai',
 ];
 
 const double _BOSS_GUARD_TRIGGER_TIME = 0.64;
@@ -27,6 +32,11 @@ const List<MeleeCombo> _bossComboByStage = [
   MeleeCombo.stagger,
   MeleeCombo.push,
   MeleeCombo.sweep,
+  MeleeCombo.push,
+  MeleeCombo.sweep,
+  MeleeCombo.stagger,
+  MeleeCombo.sweep,
+  MeleeCombo.stagger,
 ];
 
 double _clamp(double value, double min, double max) =>
@@ -80,7 +90,9 @@ void _spawnWave(BrawlState state, int wave) {
       return BrawlEnemy(
         id: wave * 10 + index,
         kind: kind,
-        name: kind == EnemyKind.bocil ? 'Bocil Usil' : _minionNames[stage],
+        name: kind == EnemyKind.bocil
+            ? stages[stage].runnerName
+            : _minionNames[stage],
         x: 565 + index * 105.0,
         hp: hp,
         maxHp: hp,
@@ -139,7 +151,7 @@ BrawlState createBrawl(
     ),
     enemies: [],
     difficulty: difficulty,
-    stageIndex: _clampInt(stageIndex, 0, 4),
+    stageIndex: _clampInt(stageIndex, 0, stages.length - 1),
     wave: 1,
     phase: BrawlPhase.playing,
     events: [],
@@ -892,15 +904,20 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
           attackKind: enemy.attackKind,
         ));
         if (enemy.attackKind == EnemyAttackKind.special) {
-          if (state.stageIndex == 0) {
-            hero.x = _clamp(hero.x + enemy.facing * 24, 70, 890);
+          switch (bosses[state.stageIndex].elementType) {
+            case FighterElement.wind:
+              hero.x = _clamp(hero.x + enemy.facing * 24, 70, 890);
+            case FighterElement.water:
+              hero.slowTime = 0.7;
+            case FighterElement.lightning:
+              hero.meter = math.max(0.0, hero.meter - 8);
+            case FighterElement.earth:
+              if (hero.guarding) hero.hp = math.max(1, hero.hp - 1);
+            case FighterElement.echo:
+              hero.pulseTime = 0.55;
+            case FighterElement.fire:
+              break;
           }
-          if (state.stageIndex == 1) hero.slowTime = 0.7;
-          if (state.stageIndex == 2) hero.meter = math.max(0.0, hero.meter - 8);
-          if (state.stageIndex == 3 && hero.guarding) {
-            hero.hp = math.max(1, hero.hp - 1);
-          }
-          if (state.stageIndex == 4) hero.pulseTime = 0.55;
         }
         _resolveEnemyMelee(state, enemy);
       }

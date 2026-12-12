@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tembung_adventure_mobile/game/engine/abilities.dart';
+import 'package:tembung_adventure_mobile/game/engine/ability_effects.dart';
 import 'package:tembung_adventure_mobile/game/engine/animation_helpers.dart';
 import 'package:tembung_adventure_mobile/game/engine/brawl.dart';
 import 'package:tembung_adventure_mobile/game/engine/data.dart';
@@ -243,24 +244,57 @@ void main() {
       expect(right.x, greaterThan(state.hero.x + 65));
     });
 
-    test('bocil flees on hit and drains meter on special attack', () {
-      final state = createBrawl(FighterId.raka, 0);
-      final bocil = state.enemies.firstWhere((e) => e.kind == EnemyKind.bocil);
-      state.hero.meter = 40;
-      bocil.x = state.hero.x + 50;
-      bocil.attackTimer = 0;
-      stepBrawl(state, 1 / 60, const Controls());
-      expect(state.hero.meter, lessThan(40));
+    test('light enemies drain meter and flee on hit in both seasons', () {
+      for (final stage in [0, firstSeasonStageCount]) {
+        final state = createBrawl(FighterId.raka, stage);
+        final runner = state.enemies.firstWhere((e) => e.kind == EnemyKind.bocil);
+        expect(runner.hp, 1);
+        expect(runner.maxHp, 1);
+        state.hero.meter = 40;
+        runner.x = state.hero.x + 50;
+        runner.attackTimer = 0;
+        stepBrawl(state, 1 / 60, const Controls());
+        expect(state.hero.meter, lessThan(40));
 
-      stepBrawl(state, 1 / 60, const Controls(punch: true));
-      stepBrawl(state, 0.12, const Controls());
-      expect(bocil.fleeing, isTrue);
-      expect(bocil.hp, 0);
+        stepBrawl(state, 1 / 60, const Controls(punch: true));
+        stepBrawl(state, 0.12, const Controls());
+        expect(runner.fleeing, isTrue);
+        expect(runner.hp, 0);
+      }
+    });
+
+    test('selects season-specific courier runs and guard recoil', () {
+      final state = createBrawl(FighterId.raka, 0);
+      final runner = state.enemies.firstWhere((e) => e.kind == EnemyKind.bocil)
+        ..fleeing = true
+        ..actionTime = BOCIL_STARTLE_TIME - 0.01;
+      expect(enemyPose(runner).frame, 5);
+      expect(enemyPose(runner, isSecondSeason: true).frame, 5);
+
+      runner.actionTime = BOCIL_STARTLE_TIME;
+      final firstSeasonFrames = <int>[];
+      final secondSeasonFrames = <int>[];
+      for (var step = 0; step < 5; step++) {
+        runner.walkDistance = step * 26.0;
+        firstSeasonFrames.add(enemyPose(runner).frame);
+        secondSeasonFrames.add(enemyPose(runner, isSecondSeason: true).frame);
+      }
+      expect(firstSeasonFrames, [1, 4, 2, 4, 1]);
+      expect(secondSeasonFrames, [4, 7, 6, 7, 4]);
+
+      final guard = state.enemies.first..action = EnemyAction.hurt;
+      final firstSeasonHurt = enemyPose(guard);
+      final secondSeasonHurt = enemyPose(guard, isSecondSeason: true);
+      expect(firstSeasonHurt.frame, 0);
+      expect(firstSeasonHurt.hasHurtPose, isFalse);
+      expect(secondSeasonHurt.atlas, isTrue);
+      expect(secondSeasonHurt.frame, 6);
+      expect(secondSeasonHurt.hasHurtPose, isTrue);
     });
 
     test('progresses waves to boss victory and unlocks veryHard only after clear', () {
-      expect(availableDifficulties(4, stages.length), hasLength(3));
-      expect(availableDifficulties(5, stages.length), hasLength(4));
+      expect(availableDifficulties(4), isNot(contains(Difficulty.veryHard)));
+      expect(availableDifficulties(5), contains(Difficulty.veryHard));
 
       final state = createBrawl(FighterId.raka, 0, Difficulty.easy);
       state.wave = 3;
@@ -275,6 +309,65 @@ void main() {
       boss.downTime = 0.85;
       stepBrawl(state, 1 / 60, const Controls());
       expect(state.phase, BrawlPhase.victory);
+    });
+
+    test('spawns each Musim 2 crew and casts all four skills for its boss', () {
+      const encounters = [
+        ('Anak Segel', 'Raksa Segel', 'Segel Tanah', KickStyle.front),
+        ('Penjaga Gilingan', 'Rudi Giling', 'Puting Sekam', KickStyle.spin),
+        ('Kroco Dinamo', 'Jaka Dinamo', 'Lonjakan Arus', KickStyle.high),
+        ('Anak Tambat', 'Nurdin Arus', 'Gelombang Deli', KickStyle.front),
+        ('Pengawal Rantai', 'Seno Rantai', 'Gema Rantai', KickStyle.front),
+      ];
+      expect(stages.length, firstSeasonStageCount + encounters.length);
+      expect(bosses.length, stages.length);
+      expect(bossSkills.length, stages.length);
+
+      for (final (offset, encounter) in encounters.indexed) {
+        final (crew, bossName, ultimateName, kickStyle) = encounter;
+        final stage = firstSeasonStageCount + offset;
+        expect(bossKickStyle(stage), kickStyle);
+        expect(bossSkills[stage][AbilityId.ultimate]!.name, ultimateName);
+
+        for (final move in abilityIds) {
+          final state = createBrawl(FighterId.bima, stage);
+          expect(state.enemies.first.name, crew);
+          expect(state.enemies.first.hp, 24 + stage * 4 + state.wave * 2);
+
+          state.wave = 3;
+          state.phase = BrawlPhase.dialogue;
+          advanceBrawl(state);
+          final boss = state.enemies.single;
+          expect(boss.name, bossName);
+          expect(boss.hp, 70 + stage * 12);
+          boss.x = state.hero.x + 65;
+          boss.attackTimer = 0;
+          boss.attackCount = difficulties[Difficulty.normal]!.bossMoves
+              .indexOf(move.asMove);
+
+          stepBrawl(state, 1 / 60, const Controls());
+          final cast = boss.cast!;
+          expect(cast.move, move);
+          expect(cast.released, isFalse);
+          stepBrawl(state, cast.windup + 1 / 60, const Controls());
+          final release = state.events.singleWhere(
+            (event) => event.type == BrawlEventType.attack &&
+                event.source == EventSource.enemy,
+          );
+          expect(release.move, move.asMove);
+          final visual = abilityEffect(
+            state.hero.id,
+            stage,
+            source: release.source,
+            move: move,
+            x: release.x,
+            radius: release.radius,
+            facing: release.facing,
+          );
+          expect(visual.releaseFrame, abilityIds.indexOf(move));
+          expect(visual.height, greaterThan(0));
+        }
+      }
     });
   });
 }

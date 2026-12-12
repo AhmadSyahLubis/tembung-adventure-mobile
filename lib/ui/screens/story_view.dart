@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
 import '../../game/engine/story.dart';
 import '../theme.dart';
 import '../widgets/arcade_shapes.dart';
@@ -26,16 +28,16 @@ class StoryView extends StatelessWidget {
     final safeIdx = math.min(lineIndex, scene.lines.length - 1);
     final line = scene.lines[safeIdx];
     final hero = scene.lines.cast<StoryLine?>().firstWhere(
-          (item) => item?.role == StoryRole.hero,
-          orElse: () => null,
-        );
+      (item) => item?.role == StoryRole.hero,
+      orElse: () => null,
+    );
     final other = scene.lines.cast<StoryLine?>().firstWhere(
-          (item) => item?.role == StoryRole.boss,
-          orElse: () => scene.lines.cast<StoryLine?>().firstWhere(
-                (item) => item?.role == StoryRole.other && item?.portrait != null,
-                orElse: () => null,
-              ),
-        );
+      (item) => item?.role == StoryRole.boss,
+      orElse: () => scene.lines.cast<StoryLine?>().firstWhere(
+        (item) => item?.role == StoryRole.other && item?.portrait != null,
+        orElse: () => null,
+      ),
+    );
     final isBossDialogue = other?.role == StoryRole.boss;
 
     return Material(
@@ -100,15 +102,18 @@ class StoryView extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        scene.kicker,
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.8,
-                          color: Color(0xFFFFF7E8),
+                      Expanded(
+                        child: Text(
+                          scene.kicker,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.8,
+                            color: Color(0xFFFFF7E8),
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       TextButton(
                         onPressed: onSkip,
                         style: TextButton.styleFrom(
@@ -160,92 +165,119 @@ class StoryView extends StatelessWidget {
                           ),
                         Text(
                           scene.title,
-                          style: AppText.display(overlay ? 30 : 38,
-                              color: const Color(0xFFFFF7E8)),
+                          style: AppText.display(
+                            overlay ? 30 : 38,
+                            color: const Color(0xFFFFF7E8),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  const Spacer(),
-                  Center(
-                    child: Container(
-                      constraints: const BoxConstraints(maxWidth: 740),
-                      padding: EdgeInsets.fromLTRB(
-                          18, overlay ? 12 : 16, 18, overlay ? 10 : 14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xF2111820),
-                        border:
-                            Border.all(color: const Color(0xFFE0BA79), width: 2),
-                        boxShadow: const [
-                          BoxShadow(color: Color(0x99000000), offset: Offset(6, 6)),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                line.speaker.toUpperCase(),
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1.5,
-                                  color: AppColors.goldBright,
-                                ),
-                              ),
-                              Text(
-                                '${safeIdx + 1} / ${scene.lines.length}',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppColors.goldBright,
-                                ),
-                              ),
-                            ],
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 740),
+                        padding: EdgeInsets.fromLTRB(
+                          18,
+                          overlay ? 12 : 16,
+                          18,
+                          overlay ? 10 : 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xF2111820),
+                          border: Border.all(
+                            color: const Color(0xFFE0BA79),
+                            width: 2,
                           ),
-                          const SizedBox(height: 8),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 42),
-                            child: Text(
-                              line.text,
-                              style: TextStyle(
-                                fontSize: overlay ? 13.5 : 15,
-                                height: 1.4,
-                                color: const Color(0xFFFFF7E8),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x99000000),
+                              offset: Offset(6, 6),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  line.speaker.toUpperCase(),
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.5,
+                                    color: AppColors.goldBright,
+                                  ),
+                                ),
+                                Text(
+                                  '${safeIdx + 1} / ${scene.lines.length}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppColors.goldBright,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Flexible(
+                              child: SingleChildScrollView(
+                                key: ValueKey((
+                                  scene.stageImage,
+                                  scene.kicker,
+                                  safeIdx,
+                                )),
+                                primary: false,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 42,
+                                  ),
+                                  child: Text(
+                                    line.text,
+                                    style: TextStyle(
+                                      fontSize: overlay ? 13.5 : 15,
+                                      height: 1.4,
+                                      color: const Color(0xFFFFF7E8),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
-                                children: [
-                                  for (int i = 0; i < scene.lines.length; i++)
-                                    Container(
-                                      width: 18,
-                                      height: 5,
-                                      margin: const EdgeInsets.only(right: 6),
-                                      color: i == safeIdx
-                                          ? AppColors.goldBright
-                                          : const Color(0xFF647078),
-                                    ),
-                                ],
-                              ),
-                              ArcadePrimaryButton(
-                                label: safeIdx == scene.lines.length - 1
-                                    ? 'Lanjutkan'
-                                    : 'Dialog berikutnya',
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 8),
-                                onPressed: onNext,
-                              ),
-                            ],
-                          ),
-                        ],
+                            const SizedBox(height: 10),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  children: [
+                                    for (int i = 0; i < scene.lines.length; i++)
+                                      Container(
+                                        width: 18,
+                                        height: 5,
+                                        margin: const EdgeInsets.only(right: 6),
+                                        color: i == safeIdx
+                                            ? AppColors.goldBright
+                                            : const Color(0xFF647078),
+                                      ),
+                                  ],
+                                ),
+                                ArcadePrimaryButton(
+                                  label: safeIdx == scene.lines.length - 1
+                                      ? 'Lanjutkan'
+                                      : 'Dialog berikutnya',
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 8,
+                                  ),
+                                  onPressed: onNext,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -280,10 +312,26 @@ class _StoryFigure extends StatelessWidget {
         colorFilter: active
             ? const ColorFilter.mode(Colors.transparent, BlendMode.multiply)
             : const ColorFilter.matrix([
-                0.25, 0.25, 0.25, 0, 0,
-                0.25, 0.25, 0.25, 0, 0,
-                0.25, 0.25, 0.25, 0, 0,
-                0, 0, 0, 1, 0,
+                0.25,
+                0.25,
+                0.25,
+                0,
+                0,
+                0.25,
+                0.25,
+                0.25,
+                0,
+                0,
+                0.25,
+                0.25,
+                0.25,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
               ]),
         child: Transform(
           alignment: Alignment.center,

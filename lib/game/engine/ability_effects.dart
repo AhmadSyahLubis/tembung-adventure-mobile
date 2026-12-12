@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'abilities.dart';
+import 'data.dart';
 import 'types.dart';
 
 const double EFFECT_CELL_SIZE = 384;
@@ -60,38 +61,38 @@ const Map<FighterId, Map<AbilityId, _Placement>> _heroPlacement = {
   },
 };
 
-const List<List<_Placement>> _bossPlacement = [
-  [
+const Map<FighterElement, List<_Placement>> _bossPlacement = {
+  FighterElement.wind: [
     _Placement(height: 128),
     _Placement(height: 151),
     _Placement(height: 105),
     _Placement(height: 245, grounded: true),
   ],
-  [
+  FighterElement.water: [
     _Placement(height: 150, grounded: true),
     _Placement(height: 190, grounded: true),
     _Placement(height: 143, grounded: true),
     _Placement(height: 240, grounded: true),
   ],
-  [
+  FighterElement.lightning: [
     _Placement(height: 99),
     _Placement(height: 180),
     _Placement(height: 253, grounded: true),
     _Placement(height: 270, grounded: true),
   ],
-  [
+  FighterElement.earth: [
     _Placement(height: 152, grounded: true),
     _Placement(height: 133, grounded: true),
     _Placement(height: 155, grounded: true),
     _Placement(height: 233, grounded: true),
   ],
-  [
+  FighterElement.echo: [
     _Placement(height: 140),
     _Placement(height: 146),
     _Placement(height: 170),
     _Placement(height: 240, grounded: true),
   ],
-];
+};
 
 class AbilityEffectVisual {
   final double x;
@@ -126,8 +127,9 @@ AbilityEffectVisual abilityEffect(
 }) {
   final boss = source == EventSource.enemy;
   final column = abilityIds.indexOf(move);
-  final placement =
-      boss ? _bossPlacement[stage][column] : _heroPlacement[fighter]![move]!;
+  final placement = boss
+      ? _bossPlacement[bosses[stage].elementType]![column]
+      : _heroPlacement[fighter]![move]!;
   final range = radius ?? 90;
   final diameter =
       (boss || move == AbilityId.ultimate) ? range * 2 : range;

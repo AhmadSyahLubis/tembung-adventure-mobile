@@ -105,25 +105,40 @@ SpritePose poseForMotion(Move move, double y, [FighterId? fighter]) {
 // Enemy pose
 const double BOCIL_STARTLE_TIME = 0.11;
 const List<int> _fleeFrames = [1, 4, 2, 4];
+const List<int> _courierFleeFrames = [4, 7, 6, 7];
 
 class EnemyPoseFrame {
   final bool atlas;
   final int frame;
+  final bool hasHurtPose;
 
-  const EnemyPoseFrame({required this.atlas, required this.frame});
+  const EnemyPoseFrame({
+    required this.atlas,
+    required this.frame,
+    this.hasHurtPose = false,
+  });
 }
 
-EnemyPoseFrame enemyPose(BrawlEnemy enemy) {
+EnemyPoseFrame enemyPose(
+  BrawlEnemy enemy, {
+  bool isSecondSeason = false,
+}) {
   final step = (enemy.walkDistance / 26).floor();
   final stride = step % 2;
   if (enemy.kind != EnemyKind.boss) {
     if (enemy.kind == EnemyKind.bocil && enemy.fleeing) {
+      final fleeFrames = isSecondSeason ? _courierFleeFrames : _fleeFrames;
       return EnemyPoseFrame(
         atlas: true,
         frame: enemy.actionTime < BOCIL_STARTLE_TIME
             ? 5
-            : _fleeFrames[step % _fleeFrames.length],
+            : fleeFrames[step % fleeFrames.length],
       );
+    }
+    if (isSecondSeason &&
+        enemy.kind == EnemyKind.preman &&
+        enemy.action == EnemyAction.hurt) {
+      return const EnemyPoseFrame(atlas: true, frame: 6, hasHurtPose: true);
     }
     if (enemy.action == EnemyAction.walk) {
       return EnemyPoseFrame(atlas: true, frame: 1 + stride);
