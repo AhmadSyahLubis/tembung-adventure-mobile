@@ -119,6 +119,49 @@ void main() {
       }
     });
 
+    for (final (attackButton, attack) in [
+      (TouchButton.punch, Move.punch),
+      (TouchButton.kick, Move.kick),
+    ]) {
+      test('keeps directional movement during ${attack.name}', () {
+        const tick = 1 / 60;
+        final state = createBrawl(FighterId.raka, 0);
+        final hero = state.hero;
+        final input = InputHub();
+        final startX = hero.x;
+
+        input.setButton(TouchButton.right, true);
+        stepBrawl(state, tick, input.read());
+        final walkingX = hero.x;
+        expect(walkingX, greaterThan(startX));
+
+        input.tapButton(attackButton);
+        stepBrawl(state, tick, input.read());
+        expect(hero.action, attack);
+        expect(hero.x, greaterThan(walkingX));
+        expect(hero.x - walkingX, lessThan(walkingX - startX));
+
+        final attackX = hero.x;
+        stepBrawl(state, tick, input.read());
+        expect(hero.action, attack);
+        expect(hero.x, greaterThan(attackX));
+
+        input.setButton(TouchButton.right, false);
+        input.setButton(TouchButton.left, true);
+        final turnX = hero.x;
+        stepBrawl(state, tick, input.read());
+        expect(hero.action, attack);
+        expect(hero.x, lessThan(turnX));
+        expect(hero.facing, 1);
+
+        input.setButton(TouchButton.left, false);
+        final stopX = hero.x;
+        stepBrawl(state, tick, input.read());
+        expect(hero.action, attack);
+        expect(hero.x, stopX);
+      });
+    }
+
     test('winds up hero punch and hits once at contact frame', () {
       final state = createBrawl(FighterId.raka, 0);
       final preman = state.enemies.first

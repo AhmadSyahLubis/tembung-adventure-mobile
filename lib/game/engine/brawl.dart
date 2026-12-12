@@ -19,6 +19,7 @@ const double _BOSS_GUARD_TRIGGER_TIME = 0.64;
 const double _HERO_BUFFER_WINDOW = 0.65;
 const double _HERO_COMBO_WINDOW = 0.52;
 const double _HERO_GRAVITY = 1250;
+const double _meleeMovementScale = 0.5;
 
 const List<MeleeCombo> _bossComboByStage = [
   MeleeCombo.push,
@@ -641,6 +642,7 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
     ));
   }
 
+  final speed = fighters[hero.id]!.speed * (hero.slowTime > 0 ? 0.55 : 1);
   if (hero.actionTime == 0 && !hero.guarding) {
     Move? move;
     if (controls.ultimate && hero.meter >= 100) {
@@ -656,13 +658,13 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
     }
     if (move != null && move.isMelee) {
       hero.bufferedStrikes = hero.bufferedStrikes.sublist(1);
+      if (controls.move != 0) hero.facing = _sign(controls.move);
     }
     if (move != null) {
       _attack(state, move);
     } else if (controls.crouch && hero.y == 0) {
       hero.action = Move.crouch;
     } else {
-      final speed = fighters[hero.id]!.speed * (hero.slowTime > 0 ? 0.55 : 1);
       final previousX = hero.x;
       hero.x = _clamp(hero.x + controls.move * speed * dt, 70, 890);
       if (controls.move != 0 && hero.y == 0) {
@@ -692,6 +694,18 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
     final next = hero.bufferedStrikes.first;
     hero.bufferedStrikes = hero.bufferedStrikes.sublist(1);
     _attack(state, next.move.asMove);
+  }
+
+  if (hero.action.isMelee &&
+      hero.actionTime > 0 &&
+      controls.move != 0 &&
+      !controls.guard &&
+      !(controls.crouch && hero.y == 0)) {
+    hero.x = _clamp(
+      hero.x + controls.move * speed * _meleeMovementScale * dt,
+      70,
+      890,
+    );
   }
 
   final crouchDelta = dt / crouchTransition;
