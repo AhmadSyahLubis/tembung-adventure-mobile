@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../game/engine/data.dart';
+import '../game/engine/encounters.dart';
 import '../game/engine/story.dart';
 import '../game/engine/types.dart';
 import '../services/audio_service.dart';
@@ -56,6 +57,7 @@ class _TembungAdventureAppState extends State<TembungAdventureApp>
 
   LobbyPlayback _lobbyPlayback = LobbyPlayback.idle;
   bool _won = false;
+  int _resultWave = 1;
   bool _fightPaused = false;
   bool _fightDialogueOpen = false;
   bool _appBackgrounded = false;
@@ -190,10 +192,11 @@ class _TembungAdventureAppState extends State<TembungAdventureApp>
     _syncAudioScene();
   }
 
-  void _finishFight(bool victory) {
+  void _finishFight(bool victory, int wave) {
     if (!mounted) return;
     setState(() {
       _won = victory;
+      _resultWave = wave;
       _fightPaused = false;
       _fightDialogueOpen = false;
       if (victory) {
@@ -335,6 +338,7 @@ class _TembungAdventureAppState extends State<TembungAdventureApp>
           player: _player,
           stageIndex: _stageIndex,
           won: _won,
+          lostToMiniBoss: !_won && _resultWave == miniBossWave,
           onNext: _nextFromResult,
           onRetry: () => _beginFight(_stageIndex),
           onHome: () => _navigateTo(AppScreen.home),

@@ -305,7 +305,7 @@ const List<BossDefinition> bosses = [
     elementType: FighterElement.earth,
     image: 'assets/game/enemies/boss-segel.png',
     color: 0xFFD9A86A,
-    move: 'Cap Batu',
+    move: 'Cap Kembar',
   ),
   BossDefinition(
     name: 'Rudi Giling',
@@ -314,7 +314,7 @@ const List<BossDefinition> bosses = [
     elementType: FighterElement.wind,
     image: 'assets/game/enemies/boss-giling.png',
     color: 0xFFE0C27B,
-    move: 'Hembus Sekam',
+    move: 'Sabuk Sekam',
   ),
   BossDefinition(
     name: 'Jaka Dinamo',
@@ -323,7 +323,7 @@ const List<BossDefinition> bosses = [
     elementType: FighterElement.lightning,
     image: 'assets/game/enemies/boss-dinamo.png',
     color: 0xFFF9DF70,
-    move: 'Sengat Dinamo',
+    move: 'Kutub Ganda',
   ),
   BossDefinition(
     name: 'Nurdin Arus',
@@ -332,7 +332,7 @@ const List<BossDefinition> bosses = [
     elementType: FighterElement.water,
     image: 'assets/game/enemies/boss-arus.png',
     color: 0xFF70D5CF,
-    move: 'Pusaran Tambat',
+    move: 'Arus Surut',
   ),
   BossDefinition(
     name: 'Seno Rantai',
@@ -341,7 +341,7 @@ const List<BossDefinition> bosses = [
     elementType: FighterElement.echo,
     image: 'assets/game/enemies/boss-rantai.png',
     color: 0xFFC897ED,
-    move: 'Dentum Rantai',
+    move: 'Gema Antarrak',
   ),
 ];
 

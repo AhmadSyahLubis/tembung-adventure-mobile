@@ -52,6 +52,13 @@ for (const id of fighterIds) {
 
 const crews = ['peluit', 'rawa', 'kabel', 'peti', 'gema', 'segel', 'giling', 'dinamo', 'arus', 'rantai'];
 for (const crew of crews) {
+  for (const file of [
+    'portrait.png', 'moves.png', 'skills.png', 'guard.png',
+    'punch.webp', 'kick.webp', 'rear.webp', 'fall.png', 'grounded.png',
+  ]) {
+    const relative = `game/enemies/minibosses/${crew}/${file}`;
+    files.push([`public/${relative}`, `assets/${relative}`]);
+  }
   files.push(
     [`public/game/enemies/boss-${crew}.png`, `assets/game/enemies/boss-${crew}.png`],
     [`public/game/enemies/boss-${crew}-moves.png`, `assets/game/enemies/boss-${crew}-moves.png`],

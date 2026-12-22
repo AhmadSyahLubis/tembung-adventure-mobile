@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tembung_adventure_mobile/game/engine/data.dart';
+import 'package:tembung_adventure_mobile/game/engine/encounters.dart';
 import 'package:tembung_adventure_mobile/game/engine/types.dart';
 import 'package:tembung_adventure_mobile/services/audio_service.dart';
 import 'package:tembung_adventure_mobile/services/storage_service.dart';
@@ -131,10 +132,19 @@ void main() {
       await tester.pump();
 
       // The engine tests exercise the fight. Report a victory here to check navigation.
-      final fight = tester.widget<FightScreen>(find.byType(FightScreen));
+      var fight = tester.widget<FightScreen>(find.byType(FightScreen));
       expect(fight.stageIndex, stage);
       expect(fight.difficulty, Difficulty.veryHard);
-      fight.onFinish(true);
+      if (stage == firstSeasonStageCount) {
+        fight.onFinish(false, miniBossWave);
+        await tester.pumpAndSettle();
+        expect(find.textContaining(miniBosses[stage].name), findsOneWidget);
+        expect(storage.loadProgress()[FighterId.raka], stage);
+        await tester.tap(find.text('ULANGI STAGE'));
+        await tester.pump();
+        fight = tester.widget<FightScreen>(find.byType(FightScreen));
+      }
+      fight.onFinish(true, mainBossWave);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lewati adegan'));
       await tester.pumpAndSettle();

@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tembung_adventure_mobile/game/engine/abilities.dart';
-import 'package:tembung_adventure_mobile/game/engine/ability_effects.dart';
 import 'package:tembung_adventure_mobile/game/engine/animation_helpers.dart';
 import 'package:tembung_adventure_mobile/game/engine/brawl.dart';
 import 'package:tembung_adventure_mobile/game/engine/data.dart';
 import 'package:tembung_adventure_mobile/game/engine/difficulty.dart';
+import 'package:tembung_adventure_mobile/game/engine/encounters.dart';
 import 'package:tembung_adventure_mobile/game/engine/input_hub.dart';
 import 'package:tembung_adventure_mobile/game/engine/melee_motion.dart';
 import 'package:tembung_adventure_mobile/game/engine/types.dart';
@@ -87,7 +87,7 @@ void main() {
     test('alternates boss melee sides across all stages', () {
       for (int stage = 0; stage < stages.length; stage++) {
         final state = createBrawl(FighterId.bima, stage);
-        state.wave = 3;
+        state.wave = miniBossWave;
         state.phase = BrawlPhase.dialogue;
         advanceBrawl(state);
         final boss = state.enemies.first;
@@ -244,22 +244,37 @@ void main() {
       expect(right.x, greaterThan(state.hero.x + 65));
     });
 
-    test('light enemies drain meter and flee on hit in both seasons', () {
+    test('light enemies drain meter and flee when their HP runs out', () {
       for (final stage in [0, firstSeasonStageCount]) {
         final state = createBrawl(FighterId.raka, stage);
         final runner = state.enemies.firstWhere((e) => e.kind == EnemyKind.bocil);
-        expect(runner.hp, 1);
-        expect(runner.maxHp, 1);
+        state.enemies = [runner];
+        final secondSeason = stage == firstSeasonStageCount;
+        expect(runner.hp, secondSeason ? 22 : 1);
+        expect(runner.maxHp, runner.hp);
         state.hero.meter = 40;
         runner.x = state.hero.x + 50;
         runner.attackTimer = 0;
         stepBrawl(state, 1 / 60, const Controls());
         expect(state.hero.meter, lessThan(40));
 
-        stepBrawl(state, 1 / 60, const Controls(punch: true));
-        stepBrawl(state, 0.12, const Controls());
+        void punch() {
+          runner.x = state.hero.x + 50;
+          stepBrawl(state, 1 / 60, const Controls(punch: true));
+          stepBrawl(state, 0.4, const Controls());
+        }
+
+        punch();
+        if (secondSeason) {
+          expect(runner.hp, 14);
+          expect(runner.fleeing, isFalse);
+          punch();
+          expect(runner.hp, 6);
+          punch();
+        }
         expect(runner.fleeing, isTrue);
         expect(runner.hp, 0);
+        expect(runner.downTime, 0);
       }
     });
 
@@ -292,32 +307,74 @@ void main() {
       expect(secondSeasonHurt.hasHurtPose, isTrue);
     });
 
-    test('progresses waves to boss victory and unlocks veryHard only after clear', () {
+    test('progresses all five waves and unlocks veryHard only after clear', () {
       expect(availableDifficulties(4), isNot(contains(Difficulty.veryHard)));
       expect(availableDifficulties(5), contains(Difficulty.veryHard));
 
       final state = createBrawl(FighterId.raka, 0, Difficulty.easy);
-      state.wave = 3;
-      state.phase = BrawlPhase.dialogue;
-      advanceBrawl(state);
-      expect(state.wave, 4);
-      expect(state.enemies.single.kind, EnemyKind.boss);
+      for (int wave = 1; wave <= mainBossWave; wave++) {
+        expect(state.wave, wave);
+        final kind = switch (wave) {
+          miniBossWave => EnemyKind.miniBoss,
+          mainBossWave => EnemyKind.boss,
+          _ => EnemyKind.preman,
+        };
+        expect(state.enemies.first.kind, kind);
+        for (final enemy in state.enemies) {
+          enemy.hp = 0;
+          enemy.downTime = 0.85;
+        }
+        stepBrawl(state, 1 / 60, const Controls());
+        expect(state.phase, wave == mainBossWave ? BrawlPhase.victory : BrawlPhase.dialogue);
+        advanceBrawl(state);
+      }
       expect(bossSkills[0][AbilityId.ultimate]!.name, 'Badai Tugu');
+    });
 
-      final boss = state.enemies.single;
-      boss.hp = 0;
-      boss.downTime = 0.85;
-      stepBrawl(state, 1 / 60, const Controls());
-      expect(state.phase, BrawlPhase.victory);
+    test('each mini-boss fights solo with its own special and melee', () {
+      expect(miniBosses.map((boss) => boss.name).toSet(), hasLength(stages.length));
+      expect(miniBosses.map((boss) => boss.skill.name).toSet(), hasLength(stages.length));
+      for (final (stage, profile) in miniBosses.indexed) {
+        expect(bossSkills[stage].values.map((skill) => skill.shape),
+            isNot(contains(profile.skill.shape)), reason: profile.name);
+        final state = createBrawl(FighterId.raka, stage, Difficulty.hard);
+        state.wave = miniBossWave - 1;
+        state.phase = BrawlPhase.dialogue;
+        advanceBrawl(state);
+        final enemy = state.enemies.single;
+        expect(enemy.kind, EnemyKind.miniBoss);
+        expect(enemy.name, profile.name);
+        expect(enemy.hp, (profile.hp * difficulties[Difficulty.hard]!.enemyHp).round());
+        enemy.x = state.hero.x + 95;
+        enemy.attackTimer = 0;
+        stepBrawl(state, 1 / 60, const Controls());
+        final cast = enemy.cast!;
+        final charge = state.events.singleWhere((event) => event.type == BrawlEventType.charge);
+        expect(cast.move, AbilityId.special1);
+        expect(cast.windup, profile.skill.windup);
+        expect(charge.zones, cast.zones);
+        expect(charge.kind, EnemyKind.miniBoss);
+        stepBrawl(state, cast.duration, const Controls(guard: true));
+        final release = state.events.singleWhere((event) => event.type == BrawlEventType.attack);
+        expect(release.zones, cast.zones);
+        expect(release.kind, EnemyKind.miniBoss);
+
+        enemy.x = state.hero.x + 95;
+        enemy.attackTimer = 0;
+        stepBrawl(state, 1 / 60, const Controls(guard: true));
+        expect(enemy.attackKind, EnemyAttackKind.punch);
+        expect(enemy.cast, isNull);
+        expect(enemy.meleeCombo, isNull);
+      }
     });
 
     test('spawns each Musim 2 crew and casts all four skills for its boss', () {
       const encounters = [
-        ('Anak Segel', 'Raksa Segel', 'Segel Tanah', KickStyle.front),
-        ('Penjaga Gilingan', 'Rudi Giling', 'Puting Sekam', KickStyle.spin),
-        ('Kroco Dinamo', 'Jaka Dinamo', 'Lonjakan Arus', KickStyle.high),
-        ('Anak Tambat', 'Nurdin Arus', 'Gelombang Deli', KickStyle.front),
-        ('Pengawal Rantai', 'Seno Rantai', 'Gema Rantai', KickStyle.front),
+        ('Anak Segel', 'Raksa Segel', 'Kunci Halaman', KickStyle.front),
+        ('Penjaga Gilingan', 'Rudi Giling', 'Pusaran Gilingan', KickStyle.spin),
+        ('Kroco Dinamo', 'Jaka Dinamo', 'Balik Polaritas', KickStyle.high),
+        ('Anak Tambat', 'Nurdin Arus', 'Pasang Sungai', KickStyle.front),
+        ('Pengawal Rantai', 'Seno Rantai', 'Gudang Berdentum', KickStyle.front),
       ];
       expect(stages.length, firstSeasonStageCount + encounters.length);
       expect(bosses.length, stages.length);
@@ -332,14 +389,14 @@ void main() {
         for (final move in abilityIds) {
           final state = createBrawl(FighterId.bima, stage);
           expect(state.enemies.first.name, crew);
-          expect(state.enemies.first.hp, 24 + stage * 4 + state.wave * 2);
+          expect(state.enemies.first.hp, 64 + offset * 5);
 
-          state.wave = 3;
+          state.wave = miniBossWave;
           state.phase = BrawlPhase.dialogue;
           advanceBrawl(state);
           final boss = state.enemies.single;
           expect(boss.name, bossName);
-          expect(boss.hp, 70 + stage * 12);
+          expect(boss.hp, 190 + offset * 17);
           boss.x = state.hero.x + 65;
           boss.attackTimer = 0;
           boss.attackCount = difficulties[Difficulty.normal]!.bossMoves
@@ -349,24 +406,44 @@ void main() {
           final cast = boss.cast!;
           expect(cast.move, move);
           expect(cast.released, isFalse);
+          final charge = state.events.singleWhere((event) => event.type == BrawlEventType.charge);
+          expect(charge.zones, cast.zones);
           stepBrawl(state, cast.windup + 1 / 60, const Controls());
           final release = state.events.singleWhere(
             (event) => event.type == BrawlEventType.attack &&
                 event.source == EventSource.enemy,
           );
           expect(release.move, move.asMove);
-          final visual = abilityEffect(
-            state.hero.id,
-            stage,
-            source: release.source,
-            move: move,
-            x: release.x,
-            radius: release.radius,
-            facing: release.facing,
-          );
-          expect(visual.releaseFrame, abilityIds.indexOf(move));
-          expect(visual.height, greaterThan(0));
+          expect(release.zones, cast.zones);
         }
+      }
+    });
+
+    test('uses the warned footprints and jump height to resolve Season 2 casts', () {
+      const cases = [
+        (firstSeasonStageCount, AbilityId.special1, 0.0, 0.0, false),
+        (firstSeasonStageCount, AbilityId.special1, 1.65, 0.0, true),
+        (firstSeasonStageCount + 1, AbilityId.special3, 0.0, 0.0, false),
+        (firstSeasonStageCount + 1, AbilityId.special3, 0.75, 0.0, true),
+        (firstSeasonStageCount, AbilityId.special2, 0.0, 23.0, true),
+        (firstSeasonStageCount, AbilityId.special2, 0.0, 24.0, false),
+      ];
+      for (final (stage, move, offset, y, hit) in cases) {
+        final state = createBrawl(FighterId.bima, stage)..wave = miniBossWave;
+        state.phase = BrawlPhase.dialogue;
+        advanceBrawl(state);
+        final boss = state.enemies.single;
+        state.hero.x = 400;
+        boss.x = 470;
+        boss.attackTimer = 0;
+        boss.attackCount = difficulties[Difficulty.normal]!.bossMoves.indexOf(move.asMove);
+        stepBrawl(state, 1 / 60, const Controls());
+        final cast = boss.cast!;
+        boss.actionTime = cast.duration - cast.windup + 0.005;
+        state.hero.x = cast.center + cast.radius * offset;
+        state.hero.y = y;
+        stepBrawl(state, 1 / 60, const Controls());
+        expect(state.hero.hp < state.hero.maxHp, hit, reason: 'stage $stage, $move, offset $offset, y $y');
       }
     });
   });

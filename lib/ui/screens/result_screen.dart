@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../game/engine/animation_helpers.dart';
 import '../../game/engine/data.dart';
+import '../../game/engine/encounters.dart';
 import '../../game/engine/types.dart';
 import '../theme.dart';
 import '../widgets/buttons.dart';
@@ -9,6 +11,7 @@ class ResultScreen extends StatelessWidget {
   final FighterId player;
   final int stageIndex;
   final bool won;
+  final bool lostToMiniBoss;
   final VoidCallback onNext;
   final VoidCallback onRetry;
   final VoidCallback onHome;
@@ -18,6 +21,7 @@ class ResultScreen extends StatelessWidget {
     required this.player,
     required this.stageIndex,
     required this.won,
+    this.lostToMiniBoss = false,
     required this.onNext,
     required this.onRetry,
     required this.onHome,
@@ -28,6 +32,14 @@ class ResultScreen extends StatelessWidget {
     final stage = stages[stageIndex];
     final fighter = fighters[player]!;
     final boss = bosses[stageIndex];
+    final mini = miniBosses[stageIndex];
+    final isSecondSeason = stageIndex >= firstSeasonStageCount;
+    final portrait = won
+        ? fighter.portrait
+        : lostToMiniBoss
+            ? miniBossArt(stage.enemyCrew, 'portrait.png')
+            : boss.image;
+    final compactPortrait = !won && (isSecondSeason || lostToMiniBoss);
     final seasonComplete = stageIndex == firstSeasonStageCount - 1;
     final storyComplete = stageIndex == stages.length - 1;
     final (title, message, nextLabel) = switch ((
@@ -37,7 +49,9 @@ class ResultScreen extends StatelessWidget {
     )) {
       (false, _, _) => (
         'COBA LAGI.',
-        'Anak buah ${boss.name} masih ramai. Coba lagi, lalu hadapi jurus ${boss.move}.',
+        lostToMiniBoss
+            ? '${mini.name} masih menjaga jalan. Waspadai ${mini.skill.name} saat mencoba lagi.'
+            : 'Anak buah ${boss.name} masih ramai. Coba lagi, lalu hadapi jurus ${boss.move}.',
         'Peta Cerita',
       ),
       (true, true, _) => (
@@ -75,13 +89,15 @@ class ResultScreen extends StatelessWidget {
           Positioned(
             right: 24,
             bottom: -16,
-            top: 24,
+            top: compactPortrait ? 60 : 24,
             child: IgnorePointer(
               child: Image.asset(
-                won ? fighter.portrait : boss.image,
-                width: 280,
+                portrait,
+                width: compactPortrait ? 238 : 280,
                 fit: BoxFit.contain,
                 alignment: Alignment.bottomCenter,
+                filterQuality:
+                    compactPortrait ? FilterQuality.medium : FilterQuality.low,
               ),
             ),
           ),

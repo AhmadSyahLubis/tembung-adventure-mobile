@@ -83,6 +83,16 @@ flutter:
     - assets/game/enemies/skills/
     - assets/game/enemies/guard/
     - assets/game/enemies/melee/
+    - assets/game/enemies/minibosses/peluit/
+    - assets/game/enemies/minibosses/rawa/
+    - assets/game/enemies/minibosses/kabel/
+    - assets/game/enemies/minibosses/peti/
+    - assets/game/enemies/minibosses/gema/
+    - assets/game/enemies/minibosses/segel/
+    - assets/game/enemies/minibosses/giling/
+    - assets/game/enemies/minibosses/dinamo/
+    - assets/game/enemies/minibosses/arus/
+    - assets/game/enemies/minibosses/rantai/
     - assets/game/enemies/defeat/peluit/
     - assets/game/enemies/defeat/rawa/
     - assets/game/enemies/defeat/kabel/

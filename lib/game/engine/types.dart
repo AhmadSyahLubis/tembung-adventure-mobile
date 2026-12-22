@@ -28,7 +28,11 @@ enum MeleeCombo { push, stagger, sweep }
 
 enum Difficulty { easy, normal, hard, veryHard }
 
-enum EnemyKind { preman, bocil, boss }
+enum EnemyKind { preman, bocil, miniBoss, boss }
+
+extension EnemyKindHelpers on EnemyKind {
+  bool get isBoss => this == EnemyKind.boss || this == EnemyKind.miniBoss;
+}
 
 enum EnemyAttackKind { punch, kick, special }
 
@@ -95,6 +99,7 @@ class BrawlEvent {
   final MeleeCombo? finisher;
   final int? facing;
   double? radius;
+  final List<BossZone> zones;
 
   BrawlEvent({
     required this.type,
@@ -108,6 +113,7 @@ class BrawlEvent {
     this.finisher,
     this.facing,
     this.radius,
+    this.zones = const [],
   });
 
   BrawlEvent clone() => BrawlEvent(
@@ -122,6 +128,7 @@ class BrawlEvent {
         finisher: finisher,
         facing: facing,
         radius: radius,
+        zones: zones,
       );
 }
 
@@ -165,9 +172,19 @@ class AbilityCast {
       );
 }
 
+class BossZone {
+  final double start;
+  final double end;
+
+  const BossZone(this.start, this.end);
+
+  bool contains(double x) => x >= start && x <= end;
+}
+
 class BossCast extends AbilityCast {
   final double center;
   final double radius;
+  final List<BossZone> zones;
 
   BossCast({
     required super.move,
@@ -176,6 +193,7 @@ class BossCast extends AbilityCast {
     super.released = false,
     required this.center,
     required this.radius,
+    required this.zones,
   });
 
   @override
@@ -186,6 +204,7 @@ class BossCast extends AbilityCast {
         released: released,
         center: center,
         radius: radius,
+        zones: zones,
       );
 }
 

@@ -3,6 +3,7 @@ import 'abilities.dart';
 import 'animation_helpers.dart';
 import 'data.dart';
 import 'difficulty.dart';
+import 'encounters.dart';
 import 'melee_combo.dart';
 import 'melee_motion.dart';
 import 'types.dart';
@@ -51,25 +52,26 @@ void _spawnWave(BrawlState state, int wave) {
   final stage = state.stageIndex;
   final rules = difficulties[state.difficulty]!;
   state.wave = wave;
-  if (wave == 4) {
-    final hp = ((70 + stage * 12) * rules.enemyHp).round();
+  if (wave >= miniBossWave) {
+    final mini = wave == miniBossWave ? miniBosses[stage] : null;
+    final hp = ((mini?.hp ?? (105 + stage * 17)) * rules.enemyHp).round();
     state.enemies = [
       BrawlEnemy(
         id: wave * 10,
-        kind: EnemyKind.boss,
-        name: bosses[stage].name,
+        kind: mini != null ? EnemyKind.miniBoss : EnemyKind.boss,
+        name: mini?.name ?? bosses[stage].name,
         x: 740,
         hp: hp,
         maxHp: hp,
         facing: -1,
         action: EnemyAction.idle,
         actionTime: 0,
-        attackTimer: 1.3,
-        attackCount: 2,
+        attackTimer: mini != null ? 1.15 : 1.3,
+        attackCount: mini != null ? 0 : 2,
         attackKind: EnemyAttackKind.special,
         meleeSides: initialMeleeSides,
         strikeNumber: 0,
-        nextComboAt: state.elapsed + 4,
+        nextComboAt: mini == null ? state.elapsed + 4 : null,
         walkDistance: 0,
         downTime: 0,
         fleeing: false,
@@ -84,9 +86,12 @@ void _spawnWave(BrawlState state, int wave) {
           : (index == (wave == 3 ? 3 : 2)
               ? EnemyKind.bocil
               : EnemyKind.preman);
-      final hp = kind == EnemyKind.bocil
-          ? 1
-          : ((24 + stage * 4 + wave * 2) * rules.enemyHp).round();
+      final baseHp = kind == EnemyKind.preman
+          ? 36 + stage * 5 + wave * 3
+          : stage >= firstSeasonStageCount
+              ? 20 + (stage - firstSeasonStageCount) * 3 + wave * 2
+              : 1;
+      final hp = baseHp == 1 ? 1 : (baseHp * rules.enemyHp).round();
       return BrawlEnemy(
         id: wave * 10 + index,
         kind: kind,
@@ -164,7 +169,7 @@ BrawlState createBrawl(
 }
 
 void advanceBrawl(BrawlState state) {
-  if (state.phase != BrawlPhase.dialogue || state.wave >= 4) return;
+  if (state.phase != BrawlPhase.dialogue || state.wave >= mainBossWave) return;
   state.events = [];
   clearMeleeInput(state.hero);
   _spawnWave(state, state.wave + 1);
@@ -328,7 +333,7 @@ void _resolveHeroAttack(BrawlState state, Move move) {
   }
 
   for (final enemy in targets) {
-    if (enemy.kind == EnemyKind.bocil) {
+    if (enemy.kind == EnemyKind.bocil && enemy.hp <= damage) {
       enemy.fleeing = true;
       enemy.action = EnemyAction.flee;
       enemy.actionTime = 0;
@@ -354,7 +359,7 @@ void _resolveHeroAttack(BrawlState state, Move move) {
         type: BrawlEventType.guard,
         x: enemy.x,
         source: EventSource.enemy,
-        kind: EnemyKind.boss,
+        kind: enemy.kind,
       ));
       continue;
     }
@@ -396,8 +401,12 @@ void _resolveHeroAttack(BrawlState state, Move move) {
     }
     if (enemy.hp == 0) {
       enemy.downTime = 0.001;
-      state.score += enemy.kind == EnemyKind.boss ? 500 : 100;
-      if (enemy.kind == EnemyKind.boss) hero.pulseTime = 0;
+      state.score += switch (enemy.kind) {
+        EnemyKind.boss => 500,
+        EnemyKind.miniBoss => 250,
+        _ => 100,
+      };
+      if (enemy.kind.isBoss) hero.pulseTime = 0;
       state.events.add(BrawlEvent(
         type: BrawlEventType.ko,
         x: enemy.x,
@@ -413,27 +422,35 @@ void _resolveHeroAttack(BrawlState state, Move move) {
       ));
     }
     if (move != Move.ultimate) {
-      hero.meter =
-          _clamp(hero.meter + (enemy.kind == EnemyKind.boss ? 9 : 12), 0, 100);
+      final meter = switch (enemy.kind) {
+        EnemyKind.boss => 9,
+        EnemyKind.miniBoss => 10,
+        _ => 12,
+      };
+      hero.meter = _clamp(hero.meter + meter, 0, 100);
     }
     state.combo++;
   }
 }
 
 void _startBossCast(BrawlState state, BrawlEnemy boss, AbilityId move) {
-  final skill = bossSkills[state.stageIndex][move]!;
-  final radius =
-      skill.shape == BossSkillShape.line ? skill.reach / 2 : skill.reach;
-  final center = skill.shape == BossSkillShape.target
-      ? state.hero.x
-      : skill.shape == BossSkillShape.line
-          ? boss.x + boss.facing * radius
-          : boss.x;
+  final skill = bossSkillFor(state.stageIndex, boss.kind, move);
+  final directional =
+      skill.shape == BossSkillShape.line || skill.shape == BossSkillShape.ground;
+  final radius = directional ? skill.reach / 2 : skill.reach;
+  final center = switch (skill.shape) {
+    BossSkillShape.target || BossSkillShape.pair => state.hero.x,
+    BossSkillShape.line || BossSkillShape.ground =>
+      boss.x + boss.facing * radius,
+    _ => boss.x,
+  };
+  final zones = bossSkillZones(skill.shape, center, radius);
   final duration = skill.windup + (move == AbilityId.ultimate ? 0.65 : 0.42);
   boss.cast = BossCast(
     move: move,
     center: center,
     radius: radius,
+    zones: zones,
     windup: skill.windup,
     duration: duration,
     released: false,
@@ -446,8 +463,9 @@ void _startBossCast(BrawlState state, BrawlEnemy boss, AbilityId move) {
     x: center,
     move: move.asMove,
     source: EventSource.enemy,
-    kind: EnemyKind.boss,
+    kind: boss.kind,
     radius: radius,
+    zones: zones,
   ));
 }
 
@@ -463,7 +481,7 @@ void _startBossMelee(BrawlState state, BrawlEnemy boss, MeleeMove move) {
 
 void _releaseBossCast(BrawlState state, BrawlEnemy boss, BossCast cast) {
   final hero = state.hero;
-  final skill = bossSkills[state.stageIndex][cast.move]!;
+  final skill = bossSkillFor(state.stageIndex, boss.kind, cast.move);
   final damageScale = difficulties[state.difficulty]!.enemyDamage;
   cast.released = true;
   state.events.add(BrawlEvent(
@@ -471,13 +489,14 @@ void _releaseBossCast(BrawlState state, BrawlEnemy boss, BossCast cast) {
     x: cast.center,
     move: cast.move.asMove,
     source: EventSource.enemy,
-    kind: EnemyKind.boss,
+    kind: boss.kind,
     attackKind: EnemyAttackKind.special,
     radius: cast.radius,
+    zones: cast.zones,
     facing: boss.facing,
   ));
-  if ((hero.x - cast.center).abs() > cast.radius ||
-      hero.y >= 52 ||
+  if (!cast.zones.any((zone) => zone.contains(hero.x)) ||
+      hero.y >= (skill.shape == BossSkillShape.ground ? 24 : 52) ||
       hero.hp <= 0) {
     return;
   }
@@ -526,7 +545,7 @@ void _releaseBossCast(BrawlState state, BrawlEnemy boss, BossCast cast) {
       type: hero.hp > 0 ? BrawlEventType.hit : BrawlEventType.ko,
       x: hero.x,
       source: EventSource.hero,
-      kind: EnemyKind.boss,
+      kind: boss.kind,
     ));
   }
 }
@@ -558,7 +577,7 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
       type: hero.hp > 0 ? BrawlEventType.hit : BrawlEventType.ko,
       x: hero.x,
       source: EventSource.hero,
-      kind: EnemyKind.boss,
+      kind: state.wave == miniBossWave ? EnemyKind.miniBoss : EnemyKind.boss,
     ));
   }
   final previousActionTime = hero.actionTime;
@@ -728,6 +747,10 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
           : 0;
 
   for (final enemy in state.enemies) {
+    final mini = enemy.kind == EnemyKind.miniBoss
+        ? miniBosses[state.stageIndex]
+        : null;
+    final meleeReach = mini != null ? 108.0 : 128.0;
     enemy.hitFlash = math.max(0, enemy.hitFlash - dt);
     if (enemy.fleeing) {
       enemy.actionTime += dt;
@@ -770,7 +793,7 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
       enemy.cast = null;
     }
 
-    if (enemy.kind == EnemyKind.boss &&
+    if (enemy.kind.isBoss &&
         enemy.action == EnemyAction.attack &&
         (enemy.attackKind == EnemyAttackKind.punch ||
             enemy.attackKind == EnemyAttackKind.kick)) {
@@ -781,12 +804,13 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
       final sequence = enemy.meleeCombo;
       final finisher = sequence?.step == 2 ? sequence!.name : null;
       final reach = (hero.x - enemy.x) * enemy.facing;
+      final finisherReach = finisher != null ? meleeCombos[finisher]!.reach : 0;
       if (crossedImpact(motion, previousEnemyActionTime, enemy.actionTime)) {
         state.events.add(BrawlEvent(
           type: BrawlEventType.attack,
           x: enemy.x,
           source: EventSource.enemy,
-          kind: EnemyKind.boss,
+          kind: enemy.kind,
           attackKind: enemy.attackKind,
           move: move.asMove,
           facing: enemy.facing,
@@ -796,15 +820,14 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
               ? bossKickStyle(state.stageIndex, enemy.meleeSides.kick)
               : null,
         ));
-        if (reach >= -12 &&
-            reach <= 128 + (finisher != null ? meleeCombos[finisher]!.reach : 0)) {
+        if (reach >= -12 && reach <= meleeReach + finisherReach) {
           _resolveEnemyMelee(state, enemy);
         }
       }
       if (sequence != null &&
           sequence.step < 2 &&
           canLinkMelee(motion, enemy.actionTime)) {
-        if (hero.hp > 0 && reach >= -12 && reach <= 128) {
+        if (hero.hp > 0 && reach >= -12 && reach <= meleeReach) {
           final nextStep = sequence.step == 0 ? 1 : 2;
           enemy.meleeCombo = BossCombo(name: sequence.name, step: nextStep);
           _startBossMelee(
@@ -822,8 +845,8 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
     final previousAttackTimer = enemy.attackTimer;
     enemy.attackTimer -= dt;
 
-    if (enemy.kind == EnemyKind.boss &&
-        distance <= 128 &&
+    if (enemy.kind.isBoss &&
+        distance <= meleeReach &&
         enemy.attackCount % 4 == 0 &&
         previousAttackTimer > _BOSS_GUARD_TRIGGER_TIME &&
         enemy.attackTimer <= _BOSS_GUARD_TRIGGER_TIME) {
@@ -851,30 +874,28 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
           attackKind: EnemyAttackKind.special,
         ));
       }
-    } else if (distance > (enemy.kind == EnemyKind.boss ? 128 : 74)) {
+    } else if (distance > (enemy.kind.isBoss ? meleeReach : 74)) {
       enemy.action = EnemyAction.walk;
       final previousX = enemy.x;
-      enemy.x = _clamp(
-          enemy.x +
-              enemy.facing * (enemy.kind == EnemyKind.boss ? 76 : 105) * dt,
-          40,
-          920);
+      final pace = mini?.speed ?? (enemy.kind == EnemyKind.boss ? 76 : 105);
+      enemy.x = _clamp(enemy.x + enemy.facing * pace * dt, 40, 920);
       enemy.walkDistance += (enemy.x - previousX).abs();
     } else {
       enemy.action = EnemyAction.idle;
       if (enemy.attackTimer <= 0) {
-        enemy.attackTimer = enemy.kind == EnemyKind.boss
-            ? (1.7 - state.stageIndex * 0.05) * rules.bossDelay
-            : 2.5;
-        final move = enemy.kind == EnemyKind.boss
-            ? rules.bossMoves[enemy.attackCount % rules.bossMoves.length]
-            : const [
-                Move.punch,
-                Move.kick,
-                Move.special1,
-              ][enemy.attackCount % 3];
+        enemy.attackTimer = switch (enemy.kind) {
+          EnemyKind.boss => (1.7 - state.stageIndex * 0.05) * rules.bossDelay,
+          EnemyKind.miniBoss => 1.5 * rules.bossDelay,
+          _ => 2.5,
+        };
+        final moves = switch (enemy.kind) {
+          EnemyKind.boss => rules.bossMoves,
+          EnemyKind.miniBoss => const [Move.special1, Move.punch, Move.kick],
+          _ => const [Move.punch, Move.kick, Move.special1],
+        };
+        final move = moves[enemy.attackCount % moves.length];
         enemy.attackCount++;
-        if (enemy.kind == EnemyKind.boss && move.isAbilityMove) {
+        if (enemy.kind.isBoss && move.isAbilityMove) {
           _startBossCast(state, enemy, move.asAbilityId!);
           continue;
         }
@@ -884,10 +905,11 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
             : move == Move.kick
                 ? EnemyAttackKind.kick
                 : EnemyAttackKind.special;
-        if (enemy.kind == EnemyKind.boss && move.isMelee) {
+        if (enemy.kind.isBoss && move.isMelee) {
           final name = _bossComboByStage[state.stageIndex];
           final meleeMove = move.asMeleeMove!;
-          if (meleeMove == meleeCombos[name]!.moves[0] &&
+          if (enemy.kind == EnemyKind.boss &&
+              meleeMove == meleeCombos[name]!.moves[0] &&
               state.elapsed >= (enemy.nextComboAt ?? double.infinity)) {
             enemy.meleeCombo = BossCombo(name: name, step: 0);
             enemy.nextComboAt = state.elapsed + 10 * rules.bossDelay;
@@ -928,7 +950,7 @@ void stepBrawl(BrawlState state, double dt, Controls controls) {
       state.enemies.every((e) =>
           e.fleeing ? e.actionTime >= 0.8 : e.downTime >= 0.85)) {
     state.phase =
-        state.wave == 4 ? BrawlPhase.victory : BrawlPhase.dialogue;
+        state.wave == mainBossWave ? BrawlPhase.victory : BrawlPhase.dialogue;
   }
 }
 
@@ -948,11 +970,11 @@ void _resolveEnemyMelee(BrawlState state, BrawlEnemy enemy) {
   final sequence = enemy.meleeCombo;
   final finisher =
       sequence?.step == 2 ? meleeCombos[sequence!.name] : null;
-  final damage = enemy.kind == EnemyKind.boss
-      ? 7 + state.stageIndex
-      : enemy.attackKind == EnemyAttackKind.kick
-          ? 5
-          : 4;
+  final damage = switch (enemy.kind) {
+    EnemyKind.boss => 7 + state.stageIndex,
+    EnemyKind.miniBoss => 6 + state.stageIndex ~/ 2,
+    _ => enemy.attackKind == EnemyAttackKind.kick ? 5 : 4,
+  };
   final strength = finisher != null
       ? 1.15
       : sequence != null

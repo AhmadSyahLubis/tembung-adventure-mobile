@@ -12,43 +12,102 @@ import '../engine/ability_effects.dart';
 import '../engine/animation_helpers.dart';
 import '../engine/brawl.dart';
 import '../engine/data.dart';
+import '../engine/encounters.dart';
 import '../engine/hero_sprite_framing.dart';
 import '../engine/input_hub.dart';
 import '../engine/melee_motion.dart';
 import '../engine/types.dart';
+import 'encounter_effects.dart';
 
 const double _STRIKE_BLEND_TIME = 0.065;
+const _seasonTwoBossHeights = [172.0, 167.0, 175.0, 171.0, 176.0];
+const _arenaAtlasScale = 0.625;
+const _arenaImageHeightLimit = 640;
+const _arenaDecodeBatchSize = 3;
 
 class _SpriteSource {
   final ui.Image? fullImage;
+  final ui.Image texture;
+  final Vector2 logicalSize;
+  final Sprite? portrait;
   final SpriteSheet? sheet;
-  final double cellWidth;
-  final double cellHeight;
 
-  const _SpriteSource.image(ui.Image image)
+  _SpriteSource.image(ui.Image image, this.logicalSize)
       : fullImage = image,
-        sheet = null,
-        cellWidth = 0,
-        cellHeight = 0;
+        texture = image,
+        portrait = Sprite(image),
+        sheet = null;
 
-  _SpriteSource.sheet(SpriteSheet spriteSheet)
+  _SpriteSource.sheet(SpriteSheet atlas, this.logicalSize)
       : fullImage = null,
-        sheet = spriteSheet,
-        cellWidth = spriteSheet.srcSize.x,
-        cellHeight = spriteSheet.srcSize.y;
+        texture = atlas.image,
+        portrait = null,
+        sheet = atlas;
 
-  double width() => fullImage != null ? fullImage!.width.toDouble() : cellWidth;
-  double height() =>
-      fullImage != null ? fullImage!.height.toDouble() : cellHeight;
+  double width() => logicalSize.x;
+  double height() => logicalSize.y;
 
   Sprite spriteAt(int frame) {
-    if (fullImage != null) {
-      return Sprite(fullImage!);
+    final atlas = sheet;
+    if (atlas == null) return portrait!;
+    return atlas.getSpriteById(frame.clamp(0, atlas.rows * atlas.columns - 1));
+  }
+}
+
+Future<_SpriteSource> _decodeArenaTexture(
+  String path, {
+  Vector2? cellSize,
+  bool keepOriginalSize = false,
+}) async {
+  final bytes = await rootBundle.load(path);
+  final buffer = await ui.ImmutableBuffer.fromUint8List(
+    bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+  );
+  try {
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    try {
+      final decodedCell = cellSize == null
+          ? null
+          : Vector2(
+              (cellSize.x * _arenaAtlasScale).roundToDouble(),
+              (cellSize.y * _arenaAtlasScale).roundToDouble(),
+            );
+      final int targetWidth;
+      final int targetHeight;
+      if (cellSize != null && decodedCell != null) {
+        targetWidth = (descriptor.width * decodedCell.x / cellSize.x).round();
+        targetHeight = (descriptor.height * decodedCell.y / cellSize.y).round();
+      } else {
+        targetHeight = keepOriginalSize
+            ? descriptor.height
+            : math.min(descriptor.height, _arenaImageHeightLimit);
+        targetWidth =
+            (descriptor.width * targetHeight / descriptor.height).round();
+      }
+      final codec = await descriptor.instantiateCodec(
+        targetWidth: targetWidth,
+        targetHeight: targetHeight,
+      );
+      try {
+        final frame = await codec.getNextFrame();
+        if (cellSize != null && decodedCell != null) {
+          return _SpriteSource.sheet(
+            SpriteSheet(image: frame.image, srcSize: decodedCell),
+            cellSize,
+          );
+        }
+        return _SpriteSource.image(
+          frame.image,
+          Vector2(descriptor.width.toDouble(), descriptor.height.toDouble()),
+        );
+      } finally {
+        codec.dispose();
+      }
+    } finally {
+      descriptor.dispose();
     }
-    final s = sheet!;
-    final total = s.rows * s.columns;
-    final clamped = math.max(0, math.min(total - 1, frame));
-    return s.getSpriteById(clamped);
+  } finally {
+    buffer.dispose();
   }
 }
 
@@ -134,6 +193,30 @@ class _DustVfx extends _ArenaVfx {
   }
 }
 
+class _EncounterReleaseVfx extends _ArenaVfx {
+  final BrawlEvent event;
+  final BossDefinition boss;
+  final BossSkillShape shape;
+
+  _EncounterReleaseVfx(this.event, this.boss, this.shape)
+      : super(event.move == Move.ultimate ? 0.68 : 0.48);
+
+  @override
+  void render(Canvas canvas) {
+    final mini = event.kind == EnemyKind.miniBoss;
+    drawEncounterRelease(
+      canvas,
+      zones: event.zones,
+      element: boss.elementType,
+      shape: shape,
+      color: mini ? Color(boss.color) : encounterEffectColor(boss.elementType),
+      progress: (age / duration).clamp(0.0, 1.0),
+      miniBoss: mini,
+      facing: event.facing ?? 1,
+    );
+  }
+}
+
 class _FloatingLabelVfx extends _ArenaVfx {
   final String text;
   final double startX;
@@ -195,6 +278,7 @@ class _AbilitySpriteVfx extends _ArenaVfx {
     canvas.translate(-0.5 * source.width(), -originY * source.height());
     sprite.render(
       canvas,
+      size: source.logicalSize,
       overridePaint: Paint()
         ..color = Color.fromRGBO(255, 255, 255, alpha)
         ..filterQuality = FilterQuality.low,
@@ -397,7 +481,7 @@ class TembungArenaGame extends FlameGame {
   final int Function() getContinueToken;
   final void Function(BrawlState state) onSnapshot;
   final void Function(BrawlEvent event, FighterId fighter) onEvent;
-  final void Function(bool won) onFinish;
+  final void Function(bool won, int wave) onFinish;
   final VoidCallback? onReady;
 
   late BrawlState _brawl;
@@ -414,7 +498,7 @@ class TembungArenaGame extends FlameGame {
   static const double _fighterDrawScale = 1.18;
   double _heroGuard = 0;
 
-  String _bannerText = 'GELOMBANG 1 / 4';
+  String _bannerText = 'GELOMBANG 1 / $mainBossWave';
   double _bannerAge = 0;
   double _bannerDuration = 1.26;
   bool _bannerPop = false;
@@ -427,8 +511,24 @@ class TembungArenaGame extends FlameGame {
   bool _finishDispatched = false;
   int _seenContinueToken = 0;
   bool _loaded = false;
+  bool _removed = false;
 
   bool get _isSecondSeason => stageIndex >= firstSeasonStageCount;
+
+  double _enemyHeight(EnemyKind kind) => switch (kind) {
+        EnemyKind.boss => _isSecondSeason
+            ? _seasonTwoBossHeights[stageIndex - firstSeasonStageCount]
+            : 187.0,
+        EnemyKind.miniBoss => miniBosses[stageIndex].height,
+        EnemyKind.bocil => _isSecondSeason ? 144.0 : 103.0,
+        EnemyKind.preman => 151.0,
+      };
+
+  double _enemyShadowWidth(EnemyKind kind) => switch (kind) {
+        EnemyKind.boss => 125 * _enemyHeight(kind) / 187,
+        EnemyKind.miniBoss => 104,
+        _ => 86,
+      };
 
   TembungArenaGame({
     required this.player,
@@ -442,7 +542,6 @@ class TembungArenaGame extends FlameGame {
     required this.onFinish,
     this.onReady,
   }) {
-    images.prefix = '';
     _brawl = createBrawl(player, stageIndex, difficulty);
     _seenContinueToken = getContinueToken();
   }
@@ -453,13 +552,21 @@ class TembungArenaGame extends FlameGame {
   @override
   Future<void> onLoad() async {
     await super.onLoad();
+    if (_removed) return;
     final stage = stages[stageIndex];
     final crew = stage.enemyCrew;
     final assetId = fighterAssetId(player);
 
     Future<void> loadImage(String key, String path) async {
-      final img = await images.load(path);
-      _sources[key] = _SpriteSource.image(img);
+      final source = await _decodeArenaTexture(
+        path,
+        keepOriginalSize: key == 'stage',
+      );
+      if (_removed) {
+        source.texture.dispose();
+      } else {
+        _sources[key] = source;
+      }
     }
 
     Future<void> loadSheet(
@@ -468,78 +575,118 @@ class TembungArenaGame extends FlameGame {
       double cellW,
       double cellH,
     ) async {
-      final img = await images.load(path);
-      _sources[key] = _SpriteSource.sheet(
-        SpriteSheet(image: img, srcSize: Vector2(cellW, cellH)),
+      final source = await _decodeArenaTexture(
+        path,
+        cellSize: Vector2(cellW, cellH),
+      );
+      if (_removed) {
+        source.texture.dispose();
+      } else {
+        _sources[key] = source;
+      }
+    }
+
+    final loaders = <Future<void> Function()>[
+      () => rootBundle.loadString(heroSpriteFramingAsset).then((json) {
+        _heroFraming = HeroSpriteFraming.fromJson(json);
+      }),
+      () => loadImage('stage', stage.image),
+      () => loadImage('boss', bosses[stageIndex].image),
+      () => loadSheet('boss-fall', bossDefeatArt(crew).atlas,
+          ENEMY_FALL_CELL_SIZE, ENEMY_FALL_CELL_SIZE),
+      () => loadSheet('preman-fall', 'assets/game/enemies/crews/$crew/preman-fall.png',
+          ENEMY_FALL_CELL_SIZE, ENEMY_FALL_CELL_SIZE),
+      () => loadSheet('boss-skills', 'assets/game/enemies/skills/$crew.png',
+          WALK_FRAME_SIZE, WALK_FRAME_SIZE),
+      () => loadSheet('boss-guard', 'assets/game/enemies/guard/$crew.png',
+          GUARD_CELL_SIZE, GUARD_CELL_SIZE),
+      if (!_isSecondSeason)
+        () => loadSheet('boss-effects', 'assets/game/effects/bosses/$crew.png',
+            EFFECT_CELL_SIZE, EFFECT_CELL_SIZE),
+      () => loadSheet('preman-moves', 'assets/game/enemies/crews/$crew/preman.png',
+          512, 512),
+      () => loadSheet(
+          'bocil-moves', 'assets/game/enemies/crews/$crew/bocil.png', 512, 512),
+      () => loadSheet('boss-moves',
+          bosses[stageIndex].image.replaceAll('.png', '-moves.png'), 627, 627),
+      () => loadImage('miniBoss', miniBossArt(crew, 'portrait.png')),
+      () => loadSheet('miniBoss-moves', miniBossArt(crew, 'moves.png'), 627, 627),
+      () => loadSheet('miniBoss-fall', miniBossArt(crew, 'fall.png'),
+          ENEMY_FALL_CELL_SIZE, ENEMY_FALL_CELL_SIZE),
+      () => loadSheet('miniBoss-skills', miniBossArt(crew, 'skills.png'),
+          WALK_FRAME_SIZE, WALK_FRAME_SIZE),
+      () => loadSheet('miniBoss-guard', miniBossArt(crew, 'guard.png'),
+          GUARD_CELL_SIZE, GUARD_CELL_SIZE),
+      () => loadSheet('miniBoss-punch-cycle', miniBossArt(crew, 'punch.webp'),
+          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
+      () => loadSheet('miniBoss-kick-cycle', miniBossArt(crew, 'kick.webp'),
+          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
+      () => loadSheet('miniBoss-rear-cycle', miniBossArt(crew, 'rear.webp'),
+          MELEE_REAR_CELL_WIDTH, MELEE_CELL_SIZE),
+      () => loadSheet('hero-effects', 'assets/game/effects/fighters/$assetId.png',
+          EFFECT_CELL_SIZE, EFFECT_CELL_SIZE),
+      () => loadImage('${player.name}-idle', fighters[player]!.portrait),
+      () => loadSheet('${player.name}-skills',
+          'assets/game/fighters/skills/$assetId.png', WALK_FRAME_SIZE, WALK_FRAME_SIZE),
+      () => loadSheet('${player.name}-guard',
+          'assets/game/fighters/guard/$assetId.png', GUARD_CELL_SIZE, GUARD_CELL_SIZE),
+      () => loadSheet('${player.name}-crouch',
+          'assets/game/fighters/crouch/$assetId.webp', crouchCellSize, crouchCellSize),
+      () => loadSheet('${player.name}-walk',
+          'assets/game/fighters/walk/$assetId.png', WALK_FRAME_SIZE, WALK_FRAME_SIZE),
+      () => loadSheet('${player.name}-punch-cycle',
+          'assets/game/fighters/melee/$assetId-punch.webp',
+          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
+      () => loadSheet('${player.name}-kick-cycle',
+          'assets/game/fighters/melee/$assetId-kick.webp',
+          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
+      () => loadSheet('${player.name}-rear-cycle',
+          'assets/game/fighters/melee/$assetId-rear.webp',
+          MELEE_REAR_CELL_WIDTH, MELEE_CELL_SIZE),
+      () => loadSheet('boss-punch-cycle',
+          'assets/game/enemies/melee/$crew-punch.webp',
+          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
+      () => loadSheet('boss-kick-cycle',
+          'assets/game/enemies/melee/$crew-kick.webp',
+          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
+      () => loadSheet('boss-rear-cycle',
+          'assets/game/enemies/melee/$crew-rear.webp',
+          MELEE_REAR_CELL_WIDTH, MELEE_CELL_SIZE),
+      () => loadImage('${player.name}-jump', heroJumpAsset(player)),
+      () => loadSheet('hero-fall', 'assets/game/fighters/defeat/$assetId.webp',
+          HERO_FALL_CELL_WIDTH, HERO_FALL_CELL_HEIGHT),
+    ];
+    for (var first = 0;
+        first < loaders.length && !_removed;
+        first += _arenaDecodeBatchSize) {
+      await Future.wait(
+        loaders.skip(first).take(_arenaDecodeBatchSize).map((load) => load()),
       );
     }
 
-    await Future.wait([
-      rootBundle.loadString(heroSpriteFramingAsset).then((json) {
-        _heroFraming = HeroSpriteFraming.fromJson(json);
-      }),
-      loadImage('stage', stage.image),
-      loadImage('boss', bosses[stageIndex].image),
-      loadSheet('boss-fall', bossDefeatArt(crew).atlas,
-          ENEMY_FALL_CELL_SIZE, ENEMY_FALL_CELL_SIZE),
-      loadSheet('preman-fall', 'assets/game/enemies/crews/$crew/preman-fall.png',
-          ENEMY_FALL_CELL_SIZE, ENEMY_FALL_CELL_SIZE),
-      loadSheet('boss-skills', 'assets/game/enemies/skills/$crew.png',
-          WALK_FRAME_SIZE, WALK_FRAME_SIZE),
-      loadSheet('boss-guard', 'assets/game/enemies/guard/$crew.png',
-          GUARD_CELL_SIZE, GUARD_CELL_SIZE),
-      loadSheet('boss-effects', 'assets/game/effects/bosses/$crew.png',
-          EFFECT_CELL_SIZE, EFFECT_CELL_SIZE),
-      loadSheet('preman-moves', 'assets/game/enemies/crews/$crew/preman.png',
-          512, 512),
-      loadSheet(
-          'bocil-moves', 'assets/game/enemies/crews/$crew/bocil.png', 512, 512),
-      loadSheet('boss-moves',
-          bosses[stageIndex].image.replaceAll('.png', '-moves.png'), 627, 627),
-      loadSheet('hero-effects', 'assets/game/effects/fighters/$assetId.png',
-          EFFECT_CELL_SIZE, EFFECT_CELL_SIZE),
-      loadImage('${player.name}-idle', fighters[player]!.portrait),
-      loadSheet('${player.name}-skills',
-          'assets/game/fighters/skills/$assetId.png', WALK_FRAME_SIZE, WALK_FRAME_SIZE),
-      loadSheet('${player.name}-guard',
-          'assets/game/fighters/guard/$assetId.png', GUARD_CELL_SIZE, GUARD_CELL_SIZE),
-      loadSheet('${player.name}-crouch',
-          'assets/game/fighters/crouch/$assetId.webp', crouchCellSize, crouchCellSize),
-      loadSheet('${player.name}-walk',
-          'assets/game/fighters/walk/$assetId.png', WALK_FRAME_SIZE, WALK_FRAME_SIZE),
-      loadSheet('${player.name}-punch-cycle',
-          'assets/game/fighters/melee/$assetId-punch.webp',
-          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
-      loadSheet('${player.name}-kick-cycle',
-          'assets/game/fighters/melee/$assetId-kick.webp',
-          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
-      loadSheet('${player.name}-rear-cycle',
-          'assets/game/fighters/melee/$assetId-rear.webp',
-          MELEE_REAR_CELL_WIDTH, MELEE_CELL_SIZE),
-      loadSheet('boss-punch-cycle',
-          'assets/game/enemies/melee/$crew-punch.webp',
-          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
-      loadSheet('boss-kick-cycle',
-          'assets/game/enemies/melee/$crew-kick.webp',
-          MELEE_CELL_SIZE, MELEE_CELL_SIZE),
-      loadSheet('boss-rear-cycle',
-          'assets/game/enemies/melee/$crew-rear.webp',
-          MELEE_REAR_CELL_WIDTH, MELEE_CELL_SIZE),
-      loadImage('${player.name}-jump', heroJumpAsset(player)),
-      loadSheet('hero-fall', 'assets/game/fighters/defeat/$assetId.webp',
-          HERO_FALL_CELL_WIDTH, HERO_FALL_CELL_HEIGHT),
-    ]);
-
+    if (_removed) return;
     _loaded = true;
     onSnapshot(_brawl.clone());
     onReady?.call();
   }
 
+  @override
+  void onRemove() {
+    _removed = true;
+    _loaded = false;
+    _vfxList.clear();
+    for (final source in _sources.values) {
+      source.texture.dispose();
+    }
+    _sources.clear();
+    super.onRemove();
+  }
+
   void _spawnEffect(BrawlEvent event) {
     if (event.type == BrawlEventType.wave) {
-      _bannerText = _brawl.wave == 4
-          ? '${bosses[stageIndex].name.toUpperCase()} MUNCUL'
-          : 'GELOMBANG ${_brawl.wave} / 4';
+      _bannerText = _brawl.wave >= miniBossWave
+          ? '${_brawl.enemies.single.name.toUpperCase()} MUNCUL'
+          : 'GELOMBANG ${_brawl.wave} / $mainBossWave';
       _bannerAge = 0;
       _bannerDuration = 1.4;
       _bannerPop = true;
@@ -577,6 +724,14 @@ class TembungArenaGame extends FlameGame {
 
     final ability = event.move?.asAbilityId;
     if (event.type == BrawlEventType.attack && ability != null) {
+      if (event.source == EventSource.enemy &&
+          usesEncounterEffect(stageIndex, event.kind)) {
+        final skill = bossSkillFor(stageIndex, event.kind!, ability);
+        _vfxList.add(
+          _EncounterReleaseVfx(event, bosses[stageIndex], skill.shape),
+        );
+        return;
+      }
       final key =
           event.source == EventSource.hero ? 'hero-effects' : 'boss-effects';
       final src = _sources[key];
@@ -597,7 +752,7 @@ class TembungArenaGame extends FlameGame {
 
     final colorHex = event.source == EventSource.hero
         ? fighters[player]!.accentRgb
-        : (event.kind == EnemyKind.boss ||
+        : (event.kind?.isBoss == true ||
                 event.attackKind == EnemyAttackKind.special)
             ? bosses[stageIndex].color
             : 0xFFF3D6A1;
@@ -717,7 +872,7 @@ class TembungArenaGame extends FlameGame {
       _finishDelay += clampedDt;
       if (_finishDelay >= 0.55) {
         _finishDispatched = true;
-        onFinish(_brawl.phase == BrawlPhase.victory);
+        onFinish(_brawl.phase == BrawlPhase.victory, _brawl.wave);
       }
     }
 
@@ -739,8 +894,10 @@ class TembungArenaGame extends FlameGame {
       }
     }
 
+    if (_brawl.phase == BrawlPhase.dialogue) return;
     _accumulator += clampedDt;
     int steps = 0;
+    var publishSnapshot = false;
     while (_accumulator >= 1 / 60 && steps < 5 && !_finished) {
       final controls = inputHub.read();
       stepBrawl(_brawl, 1 / 60, controls);
@@ -749,19 +906,24 @@ class TembungArenaGame extends FlameGame {
         _spawnEffect(event);
       }
       _frame++;
-      if (_frame % 6 == 0 ||
-          _brawl.events.isNotEmpty ||
-          controls.melee.isNotEmpty) {
-        onSnapshot(_brawl.clone());
-      }
+      publishSnapshot |= _frame % 6 == 0 ||
+          _brawl.events.any((event) =>
+              event.type != BrawlEventType.step &&
+              event.type != BrawlEventType.land);
       if (_brawl.phase == BrawlPhase.victory ||
           _brawl.phase == BrawlPhase.defeat) {
         _finished = true;
-        onSnapshot(_brawl.clone());
+        publishSnapshot = true;
+      }
+      if (_brawl.phase == BrawlPhase.dialogue) {
+        publishSnapshot = true;
+        _accumulator = 0;
+        break;
       }
       _accumulator -= 1 / 60;
       steps++;
     }
+    if (publishSnapshot) onSnapshot(_brawl.clone());
 
     _syncHeroVisual(clampedDt);
     _syncEnemiesVisual(clampedDt);
@@ -901,11 +1063,11 @@ class TembungArenaGame extends FlameGame {
     for (final enemy in _brawl.enemies) {
       var view = _enemyViews[enemy.id];
       final initialKey =
-          enemy.kind == EnemyKind.boss ? 'boss' : '${enemy.kind.name}-moves';
+          enemy.kind.isBoss ? enemy.kind.name : '${enemy.kind.name}-moves';
       view ??= _EnemyViewState(
         _PoseSnapshot(
           textureKey: initialKey,
-          frame: enemy.kind == EnemyKind.boss ? null : 0,
+          frame: enemy.kind.isBoss ? null : 0,
           originX: 0.5,
           originY: 1.0,
           scaleX: 1,
@@ -916,12 +1078,7 @@ class TembungArenaGame extends FlameGame {
       );
       _enemyViews[enemy.id] = view;
 
-      final baseHeight = switch (enemy.kind) {
-        EnemyKind.boss => 187.0,
-        EnemyKind.bocil => _isSecondSeason ? 144.0 : 103.0,
-        EnemyKind.preman => 151.0,
-      };
-      final height = baseHeight * _fighterDrawScale;
+      final height = _enemyHeight(enemy.kind) * _fighterDrawScale;
 
       if (enemy.kind != EnemyKind.bocil && enemy.hp <= 0) {
         view.previous = null;
@@ -941,9 +1098,8 @@ class TembungArenaGame extends FlameGame {
       }
 
       final pose = enemyPose(enemy, isSecondSeason: _isSecondSeason);
-      final guarding =
-          enemy.kind == EnemyKind.boss && enemy.action == EnemyAction.guard;
-      final melee = enemy.kind == EnemyKind.boss &&
+      final guarding = enemy.kind.isBoss && enemy.action == EnemyAction.guard;
+      final melee = enemy.kind.isBoss &&
               enemy.action == EnemyAction.attack &&
               (enemy.attackKind == EnemyAttackKind.punch ||
                   enemy.attackKind == EnemyAttackKind.kick)
@@ -952,7 +1108,7 @@ class TembungArenaGame extends FlameGame {
               : MeleeMove.kick)
           : null;
 
-      if (enemy.kind == EnemyKind.boss &&
+      if (enemy.kind.isBoss &&
           melee != null &&
           enemy.strikeNumber != view.strikeNumber &&
           view.current.textureKey.endsWith('-cycle')) {
@@ -965,15 +1121,15 @@ class TembungArenaGame extends FlameGame {
       final String textureKey;
       final int? frame;
       if (enemy.cast != null) {
-        textureKey = 'boss-skills';
+        textureKey = '${enemy.kind.name}-skills';
         frame = abilityFrame(enemy.cast!, enemy.actionTime);
       } else if (guarding) {
-        textureKey = 'boss-guard';
+        textureKey = '${enemy.kind.name}-guard';
         frame = bossGuardFrame(enemy.actionTime);
       } else if (melee != null) {
         final side = enemy.meleeSides[melee];
         textureKey =
-            'boss-${side == MeleeSide.rear ? 'rear' : melee.name}-cycle';
+            '${enemy.kind.name}-${side == MeleeSide.rear ? 'rear' : melee.name}-cycle';
         frame = meleeAtlasFrame(
           melee,
           side,
@@ -998,7 +1154,7 @@ class TembungArenaGame extends FlameGame {
                       ? 0.94
                       : 1.0;
 
-      final breath = enemy.kind == EnemyKind.boss &&
+      final breath = enemy.kind.isBoss &&
               enemy.action == EnemyAction.idle
           ? math.sin(_time * 3.2) * 0.012
           : 0.0;
@@ -1051,6 +1207,7 @@ class TembungArenaGame extends FlameGame {
     canvas.translate(-snap.originX * w, -snap.originY * h);
     sprite.render(
       canvas,
+      size: src.logicalSize,
       overridePaint: Paint()
         ..color = Color.fromRGBO(255, 255, 255, alpha.clamp(0.0, 1.0))
         ..filterQuality = FilterQuality.low,
@@ -1133,14 +1290,14 @@ class TembungArenaGame extends FlameGame {
       if (enemy.kind != EnemyKind.bocil && enemy.hp <= 0) {
         final fall =
             enemyFallPose(enemy.kind, enemy.downTime, enemy.x, enemy.facing);
-        final alpha = enemy.kind == EnemyKind.boss
+        final alpha = enemy.kind.isBoss
             ? 1.0
             : math.max(0.42, 1.0 - math.max(0.0, enemy.downTime - 0.7) * 0.8);
         _drawShadow(
           canvas,
           fall.x,
           463,
-          (enemy.kind == EnemyKind.boss ? 125.0 : 86.0) * fall.shadowWidth * _fighterDrawScale,
+          _enemyShadowWidth(enemy.kind) * fall.shadowWidth * _fighterDrawScale,
           14 * 0.8,
           0.5 * alpha,
         );
@@ -1155,7 +1312,7 @@ class TembungArenaGame extends FlameGame {
           canvas,
           enemy.x,
           465,
-          (enemy.kind == EnemyKind.boss ? 125 : 86) * _fighterDrawScale,
+          _enemyShadowWidth(enemy.kind) * _fighterDrawScale,
           14,
           enemy.fleeing ? 0.35 * escapeAlpha : 0.5,
         );
@@ -1165,7 +1322,7 @@ class TembungArenaGame extends FlameGame {
     // Depth 3: Boss warning box
     BrawlEnemy? activeBoss;
     for (final e in _brawl.enemies) {
-      if (e.kind == EnemyKind.boss && e.hp > 0) {
+      if (e.kind.isBoss && e.hp > 0) {
         activeBoss = e;
         break;
       }
@@ -1176,26 +1333,35 @@ class TembungArenaGame extends FlameGame {
       final cast = activeBoss.cast!;
       final fill =
           ((cast.duration - activeBoss.actionTime) / cast.windup).clamp(0.0, 1.0);
-      final left = math.max(0.0, cast.center - cast.radius);
-      final width = math.min(960.0, cast.center + cast.radius) - left;
       final warnColor = Color(
         cast.move == AbilityId.ultimate ? 0xFFFF7F70 : bosses[stageIndex].color,
       );
-      canvas.drawRect(
-        Rect.fromLTWH(left, 440, width, 28),
-        Paint()..color = warnColor.withValues(alpha: 0.16),
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(left, 461, width * fill, 7),
-        Paint()..color = warnColor.withValues(alpha: 0.64),
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(left, 440, width, 28),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = warnColor.withValues(alpha: 0.92),
-      );
+      if (usesEncounterEffect(stageIndex, activeBoss.kind)) {
+        final shape = bossSkillFor(stageIndex, activeBoss.kind, cast.move).shape;
+        final effectColor = activeBoss.kind == EnemyKind.miniBoss
+            ? warnColor
+            : encounterEffectColor(bosses[stageIndex].elementType);
+        drawEncounterWarning(canvas, cast, shape, effectColor, fill);
+      } else {
+        final left = math.max(0.0, cast.center - cast.radius);
+        final width = math.min(ARENA_WIDTH, cast.center + cast.radius) - left;
+        final warning = Rect.fromLTWH(left, 440, width, 28);
+        canvas.drawRect(
+          warning,
+          Paint()..color = warnColor.withValues(alpha: 0.16),
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(left, 461, width * fill, 7),
+          Paint()..color = warnColor.withValues(alpha: 0.64),
+        );
+        canvas.drawRect(
+          warning,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = warnColor.withValues(alpha: 0.92),
+        );
+      }
     }
 
     // Depth 3.9 - 4: Enemies
@@ -1206,14 +1372,14 @@ class TembungArenaGame extends FlameGame {
       if (enemy.kind != EnemyKind.bocil && enemy.hp <= 0) {
         final fall =
             enemyFallPose(enemy.kind, enemy.downTime, enemy.x, enemy.facing);
-        final alpha = enemy.kind == EnemyKind.boss
+        final alpha = enemy.kind.isBoss
             ? 1.0
             : math.max(0.42, 1.0 - math.max(0.0, enemy.downTime - 0.7) * 0.8);
         _drawPose(canvas, viewState.current, fall.x, ARENA_FLOOR, alpha);
         continue;
       }
 
-      final melee = enemy.kind == EnemyKind.boss &&
+      final melee = enemy.kind.isBoss &&
               enemy.action == EnemyAction.attack &&
               (enemy.attackKind == EnemyAttackKind.punch ||
                   enemy.attackKind == EnemyAttackKind.kick)
@@ -1273,9 +1439,14 @@ class TembungArenaGame extends FlameGame {
     // Depth 8: Enemy HP bars
     for (final enemy in _brawl.enemies) {
       if (enemy.hp > 0 && !enemy.fleeing) {
-        final barW = enemy.kind == EnemyKind.boss ? 112.0 : 68.0;
+        final barW = switch (enemy.kind) {
+          EnemyKind.boss => 112.0,
+          EnemyKind.miniBoss => 94.0,
+          _ => 68.0,
+        };
         final baseBarY = switch (enemy.kind) {
-          EnemyKind.boss => 250.0,
+          EnemyKind.boss || EnemyKind.miniBoss =>
+            ARENA_FLOOR - _enemyHeight(enemy.kind) - 21,
           EnemyKind.bocil => _isSecondSeason ? 293.0 : 333.0,
           EnemyKind.preman => 286.0,
         };
@@ -1285,7 +1456,7 @@ class TembungArenaGame extends FlameGame {
           Paint()..color = const Color(0xFF101821).withValues(alpha: 0.85),
         );
         final fillColor = Color(
-          enemy.kind == EnemyKind.boss
+          enemy.kind.isBoss
               ? bosses[stageIndex].color
               : enemy.kind == EnemyKind.bocil
                   ? 0xFFF2DF85
@@ -1306,7 +1477,7 @@ class TembungArenaGame extends FlameGame {
 
     // Depth 13: Boss cue text
     if (activeBoss?.cast case final cast?) {
-      final cueText = bossSkills[stageIndex][cast.move]!.name;
+      final cueText = bossSkillFor(stageIndex, activeBoss!.kind, cast.move).name;
       _drawOutlinedText(
         canvas,
         text: cueText,

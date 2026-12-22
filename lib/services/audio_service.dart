@@ -206,7 +206,7 @@ class AudioService {
       case BrawlEventType.jump:
         return const ['game/audio/sfx/jump.wav'];
       case BrawlEventType.land:
-        if (event.kind == EnemyKind.boss) {
+        if (event.kind?.isBoss == true) {
           return const ['game/audio/sfx/land_boss.wav'];
         }
         if (event.kind == EnemyKind.preman) {
@@ -247,7 +247,7 @@ class AudioService {
           }
           return out;
         }
-        final isBoss = event.kind == EnemyKind.boss;
+        final isBoss = event.kind?.isBoss == true;
         final role = isBoss ? 'boss' : 'hero';
         if (event.move == Move.punch ||
             event.attackKind == EnemyAttackKind.punch) {

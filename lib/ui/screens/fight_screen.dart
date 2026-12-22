@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../game/engine/abilities.dart';
 import '../../game/engine/data.dart';
+import '../../game/engine/encounters.dart';
 import '../../game/engine/input_hub.dart';
 import '../../game/engine/story.dart';
 import '../../game/engine/types.dart';
@@ -24,7 +25,7 @@ class FightScreen extends StatefulWidget {
   final VoidCallback onToggleMute;
   final VoidCallback onLeaveToMap;
   final void Function(BrawlEvent event, FighterId fighter) onAudioEvent;
-  final ValueChanged<bool> onFinish;
+  final void Function(bool won, int wave) onFinish;
   final ValueChanged<bool> onDialogueChanged;
   final ValueChanged<bool> onPausedChanged;
 
@@ -51,6 +52,7 @@ class FightScreen extends StatefulWidget {
 class _FightScreenState extends State<FightScreen> {
   final InputHub _inputHub = InputHub();
   late final TembungArenaGame _game;
+  late final Widget _arena;
 
   BrawlState? _snapshot;
   bool _ready = false;
@@ -77,6 +79,7 @@ class _FightScreenState extends State<FightScreen> {
         if (mounted) setState(() => _ready = true);
       },
     );
+    _arena = GameWidget(game: _game);
   }
 
   @override
@@ -153,37 +156,41 @@ class _FightScreenState extends State<FightScreen> {
     final alive = snap?.enemies.where((e) => e.hp > 0).length ?? 0;
     final activeBoss = snap?.enemies
         .cast<BrawlEnemy?>()
-        .firstWhere((e) => e?.kind == EnemyKind.boss, orElse: () => null);
-    final bossCharge = activeBoss?.cast != null && activeBoss!.hp > 0
+        .firstWhere((e) => e?.kind.isBoss == true, orElse: () => null);
+    final cast = activeBoss?.cast;
+    final bossCharge = cast != null && activeBoss!.hp > 0
         ? math.min(
             100.0,
-            (activeBoss.cast!.duration - activeBoss.actionTime) /
-                activeBoss.cast!.windup *
-                100.0,
+            (cast.duration - activeBoss.actionTime) / cast.windup * 100.0,
           )
         : 0.0;
     final bossStatus = activeBoss?.hp == 0
         ? 'Tumbang'
-        : activeBoss?.cast != null
-            ? bossSkills[widget.stageIndex][activeBoss!.cast!.move]!.name
+        : cast != null
+            ? bossSkillFor(widget.stageIndex, activeBoss!.kind, cast.move).name
             : activeBoss?.action == EnemyAction.guard
                 ? 'Menangkis'
-                : 'Tiga skill dan satu ultimate';
+                : activeBoss?.kind == EnemyKind.miniBoss
+                    ? '${miniBosses[widget.stageIndex].element} · Satu jurus andalan'
+                    : 'Tiga skill dan satu ultimate';
 
-    final waveBeat = snap?.wave == 1
-        ? StoryBeat.afterWave1
-        : snap?.wave == 2
-            ? StoryBeat.afterWave2
-            : StoryBeat.bossEntrance;
-    final waveScene =
-        getStoryScene(widget.stageIndex, widget.player, waveBeat);
+    StoryScene? waveScene;
+    if (_dialogueOpen && snap?.phase == BrawlPhase.dialogue) {
+      final waveBeat = switch (snap?.wave) {
+        1 => StoryBeat.afterWave1,
+        2 => StoryBeat.afterWave2,
+        3 => StoryBeat.miniBossEntrance,
+        _ => StoryBeat.bossEntrance,
+      };
+      waveScene = getStoryScene(widget.stageIndex, widget.player, waveBeat);
+    }
 
     return Scaffold(
       backgroundColor: AppColors.inkDeep,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          GameWidget(game: _game),
+          _arena,
           if (!_ready)
             Container(
               color: AppColors.inkDeep,
@@ -289,12 +296,12 @@ class _FightScreenState extends State<FightScreen> {
                 ],
               ),
             ),
-          if (_dialogueOpen && snap?.phase == BrawlPhase.dialogue)
+          if (waveScene != null)
             StoryView(
               scene: waveScene,
               lineIndex: _dialogueLine,
               overlay: true,
-              onNext: () => _advanceDialogue(waveScene),
+              onNext: () => _advanceDialogue(waveScene!),
               onSkip: _closeDialogue,
             ),
         ],
@@ -441,17 +448,21 @@ class _FightHud extends StatelessWidget {
     final isSecondSeason = snap.stageIndex >= firstSeasonStageCount;
     final crewLabel = isSecondSeason ? 'Penjaga & kurir' : 'Preman & bocil';
     final crewHint = isSecondSeason
-        ? 'Kurir kabur saat terkena serangan'
+        ? 'Kurir kabur setelah HP-nya habis'
         : 'Bocil usil kabur setelah tertangkap';
     final heroHpRatio = (snap.hero.hp / snap.hero.maxHp).clamp(0.0, 1.0);
-    final enemyHpRatio = activeBoss != null
-        ? (activeBoss!.hp / activeBoss!.maxHp).clamp(0.0, 1.0)
-        : (snap.enemies.isEmpty ? 0.0 : (alive / snap.enemies.length))
-            .clamp(0.0, 1.0);
-    final enemyMeterRatio = (snap.wave == 4
+    final enemyHp = snap.enemies.fold(0, (total, enemy) => total + enemy.hp);
+    final enemyMaxHp = snap.enemies.fold(0, (total, enemy) => total + enemy.maxHp);
+    final enemyHpRatio = enemyMaxHp == 0 ? 0.0 : enemyHp / enemyMaxHp;
+    final enemyMeterRatio = (activeBoss != null
             ? bossCharge / 100.0
-            : snap.wave / 4.0)
+            : snap.wave / mainBossWave)
         .clamp(0.0, 1.0);
+    final enemyLabel = switch (activeBoss?.kind) {
+      EnemyKind.boss => boss.element,
+      EnemyKind.miniBoss => 'Mini-bos',
+      _ => crewLabel,
+    };
 
     return IgnorePointer(
       child: Row(
@@ -499,7 +510,7 @@ class _FightHud extends StatelessWidget {
             child: Column(
               children: [
                 Text(
-                  'GELOMBANG ${snap.wave} / 4',
+                  'GELOMBANG ${snap.wave} / $mainBossWave',
                   style: const TextStyle(
                     fontSize: 9,
                     fontWeight: FontWeight.w800,
@@ -533,7 +544,7 @@ class _FightHud extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      (snap.wave == 4 ? boss.element : crewLabel).toUpperCase(),
+                      enemyLabel.toUpperCase(),
                       style: const TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w800,
@@ -541,13 +552,18 @@ class _FightHud extends StatelessWidget {
                         shadows: [Shadow(color: Colors.black, blurRadius: 3)],
                       ),
                     ),
-                    Text(
-                      (snap.wave == 4 ? boss.name : 'GEROMBOLAN').toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.paper,
-                        shadows: [Shadow(color: Colors.black, blurRadius: 3)],
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        (activeBoss?.name ?? 'Gerombolan').toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.paper,
+                          shadows: [Shadow(color: Colors.black, blurRadius: 3)],
+                        ),
                       ),
                     ),
                   ],
@@ -568,7 +584,7 @@ class _FightHud extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  snap.wave == 4 ? bossStatus : crewHint,
+                  activeBoss != null ? bossStatus : crewHint,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

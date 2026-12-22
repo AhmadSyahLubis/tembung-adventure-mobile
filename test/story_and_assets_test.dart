@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tembung_adventure_mobile/game/engine/animation_helpers.dart';
 import 'package:tembung_adventure_mobile/game/engine/brawl.dart';
 import 'package:tembung_adventure_mobile/game/engine/data.dart';
+import 'package:tembung_adventure_mobile/game/engine/encounters.dart';
 import 'package:tembung_adventure_mobile/game/engine/hero_sprite_framing.dart';
 import 'package:tembung_adventure_mobile/game/engine/story.dart';
 import 'package:tembung_adventure_mobile/game/engine/types.dart';
@@ -108,6 +109,19 @@ void main() {
       }
     });
 
+    test('introduces the mini-boss and main boss in encounter order', () {
+      for (final (stage, mini) in miniBosses.indexed) {
+        final miniEntrance = getStoryScene(stage, FighterId.raka, StoryBeat.miniBossEntrance);
+        final bossEntrance = getStoryScene(stage, FighterId.raka, StoryBeat.bossEntrance);
+        expect(miniEntrance.title, mini.name);
+        expect(miniEntrance.lines.first.speaker, mini.name);
+        expect(bossEntrance.title, bosses[stage].name);
+        expect(bossEntrance.lines.first.speaker, mini.name);
+        expect(bossEntrance.lines.first.defeated, isTrue);
+        expect(bossEntrance.lines[1].speaker, bosses[stage].name);
+      }
+    });
+
     test('verifies all visual and offline audio assets exist on disk', () {
       expect(File('assets/fonts/barlow-condensed-black.ttf').existsSync(), isTrue);
       expect(File('assets/game/home/simpang-beo-cover.png').existsSync(), isTrue);
@@ -132,6 +146,11 @@ void main() {
           'assets/game/enemies/crews/$crew/bocil.png',
           'assets/game/enemies/crews/$crew/preman-fall.png',
           'assets/game/enemies/crews/$crew/portrait.png',
+          for (final file in [
+            'portrait.png', 'moves.png', 'skills.png', 'guard.png',
+            'punch.webp', 'kick.webp', 'rear.webp', 'fall.png', 'grounded.png',
+          ])
+            miniBossArt(crew, file),
         ];
         for (final p in paths) {
           expect(File(p).existsSync(), isTrue, reason: 'Missing $p');

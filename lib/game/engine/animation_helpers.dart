@@ -125,7 +125,7 @@ EnemyPoseFrame enemyPose(
 }) {
   final step = (enemy.walkDistance / 26).floor();
   final stride = step % 2;
-  if (enemy.kind != EnemyKind.boss) {
+  if (!enemy.kind.isBoss) {
     if (enemy.kind == EnemyKind.bocil && enemy.fleeing) {
       final fleeFrames = isSecondSeason ? _courierFleeFrames : _fleeFrames;
       return EnemyPoseFrame(
@@ -135,10 +135,12 @@ EnemyPoseFrame enemyPose(
             : fleeFrames[step % fleeFrames.length],
       );
     }
-    if (isSecondSeason &&
-        enemy.kind == EnemyKind.preman &&
-        enemy.action == EnemyAction.hurt) {
-      return const EnemyPoseFrame(atlas: true, frame: 6, hasHurtPose: true);
+    if (isSecondSeason && enemy.action == EnemyAction.hurt) {
+      return EnemyPoseFrame(
+        atlas: true,
+        frame: enemy.kind == EnemyKind.preman ? 6 : 5,
+        hasHurtPose: true,
+      );
     }
     if (enemy.action == EnemyAction.walk) {
       return EnemyPoseFrame(atlas: true, frame: 1 + stride);
@@ -167,6 +169,7 @@ const double ENEMY_FALL_BASELINE = 552;
 const double ENEMY_FALL_ART_HEIGHT = 460;
 const Map<EnemyKind, double> ENEMY_LAND_TIME = {
   EnemyKind.boss: 0.42,
+  EnemyKind.miniBoss: 0.4,
   EnemyKind.preman: 0.36,
 };
 
@@ -174,6 +177,9 @@ const Map<EnemyKind, double> ENEMY_LAND_TIME = {
   final folder = 'assets/game/enemies/defeat/$crew';
   return (atlas: '$folder/fall.png', portrait: '$folder/grounded.png');
 }
+
+String miniBossArt(String crew, String file) =>
+    'assets/game/enemies/minibosses/$crew/$file';
 
 ({int frame, double x, double shadowWidth}) enemyFallPose(
   EnemyKind kind,
@@ -190,8 +196,8 @@ const Map<EnemyKind, double> ENEMY_LAND_TIME = {
           : progress < 1
               ? 2
               : 3;
-  final margin = kind == EnemyKind.boss ? 114.0 : 96.0;
-  final slide = kind == EnemyKind.boss ? 32.0 : 24.0;
+  final margin = kind.isBoss ? 114.0 : 96.0;
+  final slide = kind.isBoss ? 32.0 : 24.0;
   final restingX = math.max(margin, math.min(960.0 - margin, x - facing * slide));
   return (
     frame: frame,
